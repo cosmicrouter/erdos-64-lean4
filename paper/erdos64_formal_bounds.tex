@@ -27,7 +27,7 @@
 \begin{abstract}
 The Erd\H{o}s--Gy\'arf\'as conjecture (Erd\H{o}s Problem \#64) asserts that every finite graph of
 minimum degree at least $3$ contains a cycle of length $2^k$ for some $k\ge 2$. We describe a
-Lean~4/Mathlib library of 22,283 lines, containing 261 public theorems,
+Lean~4/Mathlib library of 24,633 lines, containing 310 public theorems,
 with no \texttt{sorry}, no custom axioms and no \texttt{native\_decide}. The library
 (i) proves that the conjecture is equivalent to a restricted statement about connected,
 bridgeless, $C_4$-free, edge-minimal graphs on at least $13$ vertices with a rigid cut-vertex
@@ -100,7 +100,10 @@ Petersen-type girth-$5$ analysis on $10$ vertices (\lean{has_c8_of_girth5_card_e
 \item Graphs whose cycle lengths include every even integer in $[a,2a]$ for some $a\ge 2$
 (\lean{hasPowerOfTwoCycle_of_even_cycle_interval}), by the dyadic pigeonhole
 \lean{exists_pow2_in_dyadic_interval}.
-\item The high-girth cubic classes of Table~\ref{tab:spectral}.
+\item The high-girth cubic classes of Table~\ref{tab:spectral}, the closed-form infinite
+second-octave odd-girth family for all $r\ge 5$ (\lean{second_octave_infinite_odd_girth}), and
+the non-regular $\delta\ge 3$ dart-Hashimoto girth family for all $r\ge 3$
+(\lean{nonregular_girth_hermitian_pow2_cycle}).
 \end{enumerate}
 \end{theorem}
 
@@ -163,15 +166,50 @@ $g$&$L$&$\ell$&$\gamma$&class&$n_{\max}$&Lean theorem\\\midrule
 \end{tabular}
 \end{table}
 
+\begin{theorem}[\lean{second_octave_infinite_odd_girth}, \lean{erdos64_open_frontier_second_octave_infinite_odd_girth}]
+For every $r\ge 5$, every finite nonempty cubic graph of girth at least $2^{r-1}-1$ with no
+$C_{2^{r-1}}$ and $|V|\le 2^{2^{r-1}-2r}$ contains a $2^r$-cycle (beating the cubic Moore bound
+$3\cdot 2^{2^{r-2}-1}$ quadratically for all $r\ge 6$). In particular, any cubic counterexample of
+girth at least $2^{r-1}-1$ ($r\ge 5$) satisfies $|V|>2^{2^{r-1}-2r}$.
+\end{theorem}
+\begin{proof}[Proof idea]
+Set $m=2^{r-1}$, $R=2^{r-2}$, and $u_r=R\cdot 2^R$, so $4u_r=4R\cdot 2^R$ is the exact walk-sieve
+constant of \lean{tailless_second_octave_odd_sieve}. Expanding the 3-term integer matrix square
+$M^2=(H_m-u_r H_1+I)^2$ yields
+$\operatorname{tr}(M^2)=T_{2m}-2u_r T_{m+1}-4u_r T_{m-1}+(2^{m+1}+3u_r^2-2)|V|$
+under $T_m=T_2=0$. Applying the row-sum Cauchy--Schwarz bound $\operatorname{tr}(M^2)\ge(2^m+2-3u_r)^2$
+and $T_{2m}\le 4u_r T_{m-1}$ gives $(2^m+2-3u_r)^2\le(2^{m+1}+3u_r^2-2)|V|$, which is strictly
+violated whenever $|V|\le 2^{m-2r}$ ($r\ge 5$). No \texttt{decide} certificate is needed.
+\end{proof}
+
 \begin{theorem}[\lean{erdos64_open_frontier_hashimoto_high_girth}, \lean{erdos64_open_frontier_second_octave_hashimoto}]
 Let $H$ be a finite nonempty cubic graph with no power-of-two cycle. Then:
 girth $\ge7\Rightarrow|V|\ge32$; girth $\ge9\Rightarrow|V|\ge132$; $H$ bipartite $\Rightarrow|V|\ge24$;
 bipartite with girth $\ge10\Rightarrow|V|\ge264$; bipartite with girth $\ge14\Rightarrow|V|\ge773$;
 girth $\ge15\Rightarrow|V|\ge2149$.
 \end{theorem}
+\begin{theorem}[\lean{nonregular_girth_hermitian_pow2_cycle}, \lean{erdos64_open_frontier_nonregular_hermitian_girth}]
+For every $r\ge 3$, every finite nonempty graph $G$ with $\delta(G)\ge 3$ (with no regularity
+assumption), girth at least $2^r-1$, and $|E(G)|<2^{2^{r-1}}$ contains a $2^r$-cycle. In
+particular, any (possibly non-regular) counterexample in \lean{Erdos64OpenFrontier} of girth
+at least $2^r-1$ satisfies $|E(G)|\ge 2^{2^{r-1}}$.
+\end{theorem}
+\begin{proof}[Proof idea]
+Let $B$ be the directed-edge (dart) non-backtracking adjacency matrix of $G$ on $N=2|E(G)|$ darts
+(\lean{nbMatrix}), and set $k=2^{r-1}$. Applying the universal real-symmetric trace inequality
+$N^2\operatorname{tr}(B^{2k})\ge 2(\mathbf{1}^T B^k\mathbf{1})^2-N^2\|B^k\|_F^2$
+(\lean{hermitian_trace_pow_two_mul_lower_bound}) together with the expansion bound
+$\mathbf{1}^T B^k\mathbf{1}\ge N\cdot 2^k$ (\lean{nbWalkCount_ge}) and the girth entry bound
+$(B^k)_{d_1,d_2}\in\{0,1\}$ for girth $\ge 2k-1$ (\lean{nbMatrix_pow_entry_le_one_of_girth},
+so $\|B^k\|_F^2=\mathbf{1}^T B^k\mathbf{1}$) forces $\operatorname{tr}(B^{2k})>0$ whenever
+$N<2^{k+1}$, i.e.\ $|E(G)|<2^{2^{r-1}}$, yielding a simple $2^r$-cycle
+(\lean{hasCycleOfLength_of_nbMatrix_trace_pos}). No \texttt{decide} certificate is needed.
+\end{proof}
+
 \begin{remark}
-These bounds concern cubic graphs. The open frontier also allows vertices of degree $4$ or more,
-so these results restrict, but do not resolve, the frontier.
+The cubic Hashimoto bounds concern $3$-regular graphs, whereas
+\lean{nonregular_girth_hermitian_pow2_cycle} removes the regularity assumption for high-girth
+graphs. Closing arbitrary-girth, arbitrary-order graphs in \lean{Erdos64OpenFrontier} remains open.
 \end{remark}
 
 \section{Structural constraints}\label{sec:structure}
@@ -183,7 +221,8 @@ power-of-two cycle. Among them:
 \item Tait 2-factor and Kempe-swap obstructions (\lean{erdos64_open_frontier_tait_two_factors});
 \item bipartite girth $\ge6$, both parts of size at least $8$, and $|V|\ge16$ (\lean{erdos64_open_frontier_bipartite_case});
 \item BFS-tree chord geometry: fundamental cycles, symmetric differences of two chords, three chords sharing a tree edge, ancestor-spine ordering, and root-branch cuts;
-\item $C_5$-overlap rigidity: two overlapping $5$-cycles span a unique $\Theta(2,3,3)$, and no third $5$-cycle meets them (\lean{erdos64_open_frontier_c5_overlap_le_two}).
+\item $C_5$-overlap rigidity: two overlapping $5$-cycles span a unique $\Theta(2,3,3)$, and no third $5$-cycle meets them (\lean{erdos64_open_frontier_c5_overlap_le_two});
+\item universal average-degree ceiling $2|E(H)|<6|W|$ (\lean{erdos64_open_frontier_average_degree_lt}), bipartite max-cut/peeling and dense BFS layer-pair averaging (\lean{exists_bipartite_minDegree_subgraph}, \lean{exists_dense_bfs_layer_pair}), BFS tail-layer $+2$/$+4$-detour dichotomy (\lean{erdos64_open_frontier_tail_layer_dichotomy}), and longest simple-path bounds $|p|\ge 6$ ($|p|\ge 9$ for girth $\ge 5$) with endpoint $2^k$-chord exclusions (\lean{erdos64_open_frontier_longest_path_bounds}).
 \end{itemize}
 
 \section{Verification}\label{sec:verification}
@@ -192,7 +231,8 @@ A search for \texttt{sorry}, \texttt{axiom} and \texttt{native\_decide} finds on
 docstrings. For every headline theorem, \verb|#print axioms| reports exactly
 \lean{propext}, \lean{Classical.choice} and \lean{Quot.sound}. The polynomial certificates are
 evaluated directly in the kernel with \texttt{decide +kernel} via exact integer Hashimoto-basis
-polynomial arithmetic, so the trusted base is just the Lean kernel.
+polynomial arithmetic, while the infinite family \lean{second_octave_infinite_odd_girth} is proved
+purely algebraically with no \texttt{decide} certificates, so the trusted base is just the Lean kernel.
 
 \appendix
 \section{Catalogue of public declarations}\label{app:catalog}
@@ -503,6 +543,54 @@ Line&Kind&Name\\\midrule\endhead
 11596&theorem&\lean{girth15_le2148_has_pow2}\\
 11619&theorem&\lean{girth15_le1677_has_pow2}\\
 11631&theorem&\lean{bipartite_girth14_le772_has_pow2}\\
+11892&theorem&\lean{second_octave_infinite_odd_girth}\\
+11938&def&\lean{matTranspose}\\
+11942&def&\lean{matPow}\\
+11946&theorem&\lean{matPow_add}\\
+11954&theorem&\lean{matPow_two_mul}\\
+11960&theorem&\lean{matTrace_add_transpose_sq}\\
+11979&theorem&\lean{card_mul_matTrace_add_transpose_sq_ge}\\
+12010&theorem&\lean{card_sq_mul_matTrace_add_transpose_sq_ge}\\
+12050&theorem&\lean{hermitian_trace_sq_lower_bound}\\
+12063&theorem&\lean{hermitian_trace_pow_two_mul_lower_bound}\\
+12074&abbrev&\lean{GraphDart}\\
+12078&def&\lean{nbMatrix}\\
+12092&theorem&\lean{card_graphDart_eq_twice_edges}\\
+12151&theorem&\lean{nbWalkCount_ge}\\
+12281&theorem&\lean{nbMatrix_pow_entry_le_one_of_girth}\\
+12354&theorem&\lean{hasCycleOfLength_of_nbMatrix_trace_pos}\\
+12408&theorem&\lean{nonregular_girth_hermitian_pow2_cycle}\\
+12492&def&\lean{cutGraph}\\
+12502&def&\lean{cutDartCount}\\
+12510&theorem&\lean{exists_bipartite_spanning_subgraph_ge_half_edges}\\
+12625&theorem&\lean{exists_induced_minDegree_of_sum_deg_gt}\\
+12691&theorem&\lean{exists_bipartite_minDegree_subgraph}\\
+12720&theorem&\lean{bipartite_bfs_layer_color}\\
+12743&lemma&\lean{exists_walk_length_eq_bfsLayerDist}\\
+12749&lemma&\lean{bfsLayerDist_le_length}\\
+12754&lemma&\lean{bfsLayerDist_le_add_of_adj}\\
+12761&theorem&\lean{bipartite_bfs_layer_indep}\\
+12778&theorem&\lean{exists_dense_bfs_layer_pair}\\
+12891&theorem&\lean{avg_degree_lt_six_of_min_deg_edge_eq_three}\\
+12949&theorem&\lean{hasCycleOfLength_of_le}\\
+12954&lemma&\lean{bfsLayerDist_takeUntil_dropUntil}\\
+12971&lemma&\lean{bfsLayerDist_strict_on_dropUntil}\\
+13010&lemma&\lean{isSimplePath_of_walk_isPath}\\
+13054&theorem&\lean{bfs_layer_pair_path_lifts_to_cycle}\\
+13182&theorem&\lean{erdos64_of_bfs_layer_even_path_interval}\\
+13226&theorem&\lean{erdos64_of_tail_layer_even_path_interval}\\
+13237&lemma&\lean{isPath_append_of_disj}\\
+13261&inductive&\lean{DetourChain}\\
+13278&theorem&\lean{even_path_interval_of_disjoint_plus2_detours}\\
+13328&theorem&\lean{erdos64_of_tail_layer_plus2_detours}\\
+13345&inductive&\lean{StepDetourChain}\\
+13362&theorem&\lean{step_path_interval_of_disjoint_detours}\\
+13413&theorem&\lean{erdos64_of_tail_layer_plus4_detours}\\
+13459&theorem&\lean{theta_yields_plus2_or_plus4_detour}\\
+13541&theorem&\lean{erdos64_of_tail_layer_dichotomy}\\
+13560&theorem&\lean{longest_simplePath_endpoint_forbidden_indices}\\
+13620&theorem&\lean{longest_simplePath_length_ge_six_of_c4_free}\\
+13711&theorem&\lean{longest_simplePath_length_ge_nine_of_girth5}\\
 \bottomrule\end{longtable}
 \subsection*{\texttt{Main.lean}}
 \begin{longtable}{rll}\toprule
@@ -531,5 +619,14 @@ Line&Kind&Name\\\midrule\endhead
 693&theorem&\lean{erdos64_open_frontier_c5_overlap_le_two}\\
 730&theorem&\lean{erdos64_open_frontier_hashimoto_high_girth}\\
 779&theorem&\lean{erdos64_open_frontier_second_octave_hashimoto}\\
+811&theorem&\lean{erdos64_open_frontier_second_octave_infinite_odd_girth}\\
+830&theorem&\lean{erdos64_open_frontier_nonregular_hermitian_girth}\\
+848&theorem&\lean{erdos64_open_frontier_average_degree_lt}\\
+859&theorem&\lean{erdos64_open_frontier_no_bfs_layer_dyadic_path_interval}\\
+872&theorem&\lean{erdos64_open_frontier_no_tail_layer_dyadic_path_interval}\\
+885&theorem&\lean{erdos64_open_frontier_no_tail_layer_plus2_detours}\\
+899&theorem&\lean{erdos64_open_frontier_no_tail_layer_plus4_detours}\\
+912&theorem&\lean{erdos64_open_frontier_tail_layer_dichotomy}\\
+931&theorem&\lean{erdos64_open_frontier_longest_path_bounds}\\
 \bottomrule\end{longtable}
 \end{document}

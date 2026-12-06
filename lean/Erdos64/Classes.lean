@@ -11647,6 +11647,2210 @@ theorem bipartite_girth14_le772_has_pow2 {V : Type*} [Fintype V] [DecidableEq V]
     linarith
   exact ⟨hc32, ⟨32, ⟨5, by decide, by decide⟩, hc32⟩⟩
 
+/-! ### Closed-Form Infinite Second-Octave Family (`∀ r ≥ 5`, Zero `decide` Certificates!) -/
+
+/-- Exact trace expansion of the 3-term square `(H_m - u H_1 + I)^2` for any `m ≥ 2` and `u : ℤ`. -/
+private theorem second_octave_3term_square_trace {V : Type*} [Fintype V] [DecidableEq V]
+    (A : V → V → ℤ) {m : ℕ} (hm : 2 ≤ m) (u : ℤ) :
+    let M := matAdd (matSub (hashimotoMat A m) (matScale u (hashimotoMat A 1))) idMat
+    matTrace (matMul M M) =
+      matTrace (hashimotoMat A (2 * m)) - 2 * u * matTrace (hashimotoMat A (m + 1)) +
+        2 * matTrace (hashimotoMat A m) - 4 * u * matTrace (hashimotoMat A (m - 1)) +
+        u ^ 2 * matTrace (hashimotoMat A 2) - 2 * u * matTrace (hashimotoMat A 1) +
+        ((2 : ℤ) ^ (m + 1) + 4 * u ^ 2 + 1) * (Fintype.card V : ℤ) := by
+  intro M
+  have hm1 : matMul (hashimotoMat A m) (hashimotoMat A 1) =
+      matAdd (hashimotoMat A (m + 1)) (matScale 2 (hashimotoMat A (m - 1))) := by
+    have h := (hashimotoMat_add A 1 m (by omega)).symm
+    simpa [Nat.add_comm] using h
+  have h1m : matMul (hashimotoMat A 1) (hashimotoMat A m) =
+      matAdd (hashimotoMat A (m + 1)) (matScale 2 (hashimotoMat A (m - 1))) := by
+    change matMul A (hashimotoMat A m) = _
+    rw [hashimotoMat_comm_A A m]; exact hm1
+  have h11 : matMul (hashimotoMat A 1) (hashimotoMat A 1) =
+      matAdd (hashimotoMat A 2) (matScale 4 idMat) := by
+    have h := hashimotoMat_two_mul A 1
+    funext x y
+    have hxy := congrFun (congrFun h x) y
+    simp only [matAdd, matSub, matScale] at hxy ⊢
+    linarith
+  have hmm : matMul (hashimotoMat A m) (hashimotoMat A m) =
+      matAdd (hashimotoMat A (2 * m)) (matScale ((2 : ℤ) ^ (m + 1)) idMat) := by
+    have h := hashimotoMat_two_mul A m
+    funext x y
+    have hxy := congrFun (congrFun h x) y
+    simp only [matAdd, matSub, matScale, pow_succ] at hxy ⊢
+    linarith
+  have hMM : matMul M M =
+      fun x y =>
+        hashimotoMat A (2 * m) x y - 2 * u * hashimotoMat A (m + 1) x y +
+          2 * hashimotoMat A m x y - 4 * u * hashimotoMat A (m - 1) x y +
+          u ^ 2 * hashimotoMat A 2 x y - 2 * u * hashimotoMat A 1 x y +
+          ((2 : ℤ) ^ (m + 1) + 4 * u ^ 2 + 1) * idMat x y := by
+    have hexp : matMul M M =
+        matAdd
+          (matAdd
+            (matSub
+              (matSub (matMul (hashimotoMat A m) (hashimotoMat A m))
+                (matScale u (matMul (hashimotoMat A m) (hashimotoMat A 1))))
+              (matScale u (matMul (hashimotoMat A 1) (hashimotoMat A m))))
+            (matScale (u ^ 2) (matMul (hashimotoMat A 1) (hashimotoMat A 1))))
+          (matAdd
+            (matSub (matScale 2 (hashimotoMat A m)) (matScale (2 * u) (hashimotoMat A 1)))
+            idMat) := by
+      dsimp only [M]
+      rw [matMul_add_left, matMul_add_right, matMul_add_right,
+        matMul_sub_left, matMul_sub_right, matMul_sub_right,
+        matMul_scale_left, matMul_scale_right, matMul_scale_left, matMul_scale_right,
+        matMul_idMat_left, matMul_idMat_right, matMul_idMat_left]
+      funext x y
+      simp only [matAdd, matSub, matScale]
+      ring
+    rw [hexp, hmm, hm1, h1m, h11]
+    funext x y
+    simp only [matAdd, matSub, matScale]
+    ring
+  rw [hMM]
+  unfold matTrace
+  simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
+  have hid : ∑ x : V, idMat x x = (Fintype.card V : ℤ) := matTrace_idMat
+  rw [hid]
+
+/-- Helper: `r + 1 ≤ 2 ^ (r - 2)` for all `r ≥ 5`. -/
+private theorem add_one_le_two_pow_sub_two : ∀ r : ℕ, 5 ≤ r → r + 1 ≤ 2 ^ (r - 2) := by
+  intro r hr
+  induction r, hr using Nat.le_induction with
+  | base => norm_num
+  | succ k hk ih =>
+    have hpow : 2 ^ (k + 1 - 2) = 2 * 2 ^ (k - 2) := by
+      rw [show k + 1 - 2 = (k - 2) + 1 by omega, pow_succ, mul_comm]
+    omega
+
+/-- Pure integer exponential domination for the 3-term second-octave square (`∀ r ≥ 5`). -/
+private theorem second_octave_exp_bound (r R m n : ℕ) (u : ℤ) (hr : 5 ≤ r)
+    (hR_eq : R = 2 ^ (r - 2)) (hm_def : m = 2 * R)
+    (hu_eq : u = (R : ℤ) * (2 : ℤ) ^ R)
+    (hn_pos : 0 < n) (hn : n ≤ 2 ^ (m - 2 * r)) :
+    ((2 : ℤ) ^ (m + 1) + 3 * u ^ 2 - 2) * (n : ℤ) < ((2 : ℤ) ^ m + 2 - 3 * u) ^ 2 := by
+  have hr1 : r + 1 ≤ R := hR_eq ▸ add_one_le_two_pow_sub_two r hr
+  have h4R_def : 4 * R = 2 ^ r := by
+    rw [hR_eq]
+    conv_rhs => rw [show r = (r - 2) + 2 by omega, pow_add]
+    ring
+  have h2m_split : (2 : ℤ) ^ m = (2 : ℤ) ^ R * (2 : ℤ) ^ R := by
+    rw [hm_def, two_mul, pow_add]
+  have h3R : (3 : ℤ) * (R : ℤ) < (2 : ℤ) ^ r := by
+    have : 3 * R < 2 ^ r := by omega
+    exact_mod_cast this
+  have h3u_lt : 3 * u < (2 : ℤ) ^ (m - 1) := by
+    have h2 : (2 : ℤ) ^ r * (2 : ℤ) ^ R ≤ (2 : ℤ) ^ (m - 1) := by
+      rw [← pow_add]
+      exact pow_le_pow_right₀ (by norm_num) (by omega)
+    have h3 : 3 * u < (2 : ℤ) ^ r * (2 : ℤ) ^ R := by
+      rw [hu_eq]
+      have hpos : (0 : ℤ) < (2 : ℤ) ^ R := pow_pos (by norm_num) R
+      have := mul_lt_mul_of_pos_right h3R hpos
+      linarith
+    linarith
+  have hm_pow : (2 : ℤ) ^ m = 2 * (2 : ℤ) ^ (m - 1) := by
+    rw [← pow_succ']; congr 1; omega
+  have hS_gt : (2 : ℤ) ^ (m - 1) < (2 : ℤ) ^ m + 2 - 3 * u := by linarith
+  have hLHS_gt : (2 : ℤ) ^ (2 * m - 2) < ((2 : ℤ) ^ m + 2 - 3 * u) ^ 2 := by
+    have hsq_eq : ((2 : ℤ) ^ (m - 1)) ^ 2 = (2 : ℤ) ^ (2 * m - 2) := by
+      rw [← pow_mul, show (m - 1) * 2 = 2 * m - 2 by omega]
+    rw [← hsq_eq]
+    have hpos : (0 : ℤ) < (2 : ℤ) ^ (m - 1) := pow_pos (by norm_num) _
+    nlinarith
+  have hu2_eq : u ^ 2 = (2 : ℤ) ^ (2 * r - 4) * (2 : ℤ) ^ m := by
+    have hR_z : (R : ℤ) = (2 : ℤ) ^ (r - 2) := by rw [hR_eq]; push_cast; rfl
+    have hR2 : (R : ℤ) ^ 2 = (2 : ℤ) ^ (2 * r - 4) := by
+      rw [hR_z, ← pow_mul, show (r - 2) * 2 = 2 * r - 4 by omega]
+    calc u ^ 2
+        = (R : ℤ) ^ 2 * ((2 : ℤ) ^ R * (2 : ℤ) ^ R) := by rw [hu_eq]; ring
+      _ = (2 : ℤ) ^ (2 * r - 4) * (2 : ℤ) ^ m := by rw [hR2, ← h2m_split]
+  have hC_lt : (2 : ℤ) ^ (m + 1) + 3 * u ^ 2 - 2 < (2 : ℤ) ^ (m + 2 * r - 2) := by
+    have h2_lt : (2 : ℤ) < (2 : ℤ) ^ (2 * r - 4) := by
+      have : 2 < 2 ^ (2 * r - 4) := by
+        have h6 : 2 ^ 6 ≤ 2 ^ (2 * r - 4) := Nat.pow_le_pow_right (by omega) (by omega)
+        omega
+      exact_mod_cast this
+    have h4_eq : 4 * (2 : ℤ) ^ (2 * r - 4) * (2 : ℤ) ^ m = (2 : ℤ) ^ (m + 2 * r - 2) := by
+      calc 4 * (2 : ℤ) ^ (2 * r - 4) * (2 : ℤ) ^ m
+          = (2 : ℤ) ^ 2 * (2 : ℤ) ^ (2 * r - 4) * (2 : ℤ) ^ m := by norm_num
+        _ = (2 : ℤ) ^ (2 + (2 * r - 4) + m) := by rw [← pow_add, ← pow_add]
+        _ = (2 : ℤ) ^ (m + 2 * r - 2) := by congr 1; omega
+    have hm1_eq : (2 : ℤ) ^ (m + 1) = 2 * (2 : ℤ) ^ m := by rw [pow_succ, mul_comm]
+    rw [hu2_eq, hm1_eq, ← h4_eq]
+    have hpos : (0 : ℤ) < (2 : ℤ) ^ m := pow_pos (by norm_num) m
+    have := mul_lt_mul_of_pos_right h2_lt hpos
+    linarith
+  have hn_z : (n : ℤ) ≤ (2 : ℤ) ^ (m - 2 * r) := by exact_mod_cast hn
+  have hn_pos_z : (0 : ℤ) < (n : ℤ) := Int.natCast_pos.mpr hn_pos
+  have hprod_eq : (2 : ℤ) ^ (m + 2 * r - 2) * (2 : ℤ) ^ (m - 2 * r) = (2 : ℤ) ^ (2 * m - 2) := by
+    rw [← pow_add]; congr 1; omega
+  have h1 := mul_lt_mul_of_pos_right hC_lt hn_pos_z
+  have h2 := mul_le_mul_of_nonneg_left hn_z (le_of_lt (pow_pos (by norm_num : (0 : ℤ) < 2) (m + 2 * r - 2)))
+  linarith
+
+/-- Pure trace-sieve step with opaque `(R m : ℕ)` and `(u : ℤ)` so `linarith`/`ring` never
+unfold `2 ^ (2 ^ (r - 1))`. -/
+private theorem second_octave_3term_sieve_step {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] [Nonempty V]
+    (hcubic : ∀ v : V, G.degree v = 3)
+    (R m : ℕ) (hR : 2 ≤ R) (hm_eq : m = 2 * R)
+    (u : ℤ) (hu_eq : u = (R : ℤ) * (2 : ℤ) ^ R)
+    (hgirth : ∀ c : ℕ, 3 ≤ c → c < m - 1 → ¬ HasCycleOfLength G c)
+    (hno_half : ¬ HasCycleOfLength G m)
+    (hno_full : ¬ HasCycleOfLength G (2 * m)) :
+    ((2 : ℤ) ^ m + 2 - 3 * u) ^ 2 ≤
+      ((2 : ℤ) ^ (m + 1) + 3 * u ^ 2 - 2) * (Fintype.card V : ℤ) := by
+  have hm_even : Even m := ⟨R, by omega⟩
+  have h2m_even : Even (2 * m) := ⟨m, by omega⟩
+  have hm1_odd : ¬ Even (m + 1) := by rw [Nat.not_even_iff_odd]; exact ⟨R, by omega⟩
+  have hmm1_odd : ¬ Even (m - 1) := by rw [Nat.not_even_iff_odd]; exact ⟨R - 1, by omega⟩
+  have hgirthR : ∀ c : ℕ, 3 ≤ c → c < 2 * R - 1 → ¬ HasCycleOfLength G c := by
+    simpa [hm_eq] using hgirth
+  have hno2R : ¬ HasCycleOfLength G (2 * R) := by simpa [hm_eq] using hno_half
+  have hno4R : ¬ HasCycleOfLength G (4 * R) := by
+    simpa [hm_eq, show 2 * (2 * R) = 4 * R by omega] using hno_full
+  have hsieve_nat := tailless_second_octave_odd_sieve G hcubic (r := R) hR hgirthR hno2R hno4R
+  have hu_pos : 0 < u := by rw [hu_eq]; positivity
+  have hsieve : ((taillessSet G (2 * m) (by omega)).card : ℤ) ≤
+      4 * u * ((taillessSet G (m - 1) (by omega)).card : ℤ) := by
+    have h1 : (taillessSet G (2 * m) (by omega)).card ≤
+        4 * R * 2 ^ R * (taillessSet G (m - 1) (by omega)).card := by
+      have hcard_eq : ∀ {a b : ℕ} (ha : 2 ≤ a) (hb : 2 ≤ b), a = b →
+          (taillessSet G a ha).card = (taillessSet G b hb).card := by
+        intro a b ha hb hab; subst hab; rfl
+      rw [hcard_eq (by omega) (by omega) (show 2 * m = 4 * R by omega),
+          hcard_eq (by omega) (by omega) (show m - 1 = 2 * R - 1 by omega)]
+      exact hsieve_nat
+    have h2 : ((taillessSet G (2 * m) (by omega)).card : ℤ) ≤
+        ((4 * R * 2 ^ R * (taillessSet G (m - 1) (by omega)).card : ℕ) : ℤ) :=
+      Int.ofNat_le.mpr h1
+    push_cast at h2
+    rw [hu_eq]; linarith
+  let M := matAdd (matSub (hashimotoMat (adjMat G) m) (matScale u (hashimotoMat (adjMat G) 1))) idMat
+  have hAsym : ∀ x y, adjMat G x y = adjMat G y x := fun x y => by simp [adjMat, G.adj_comm]
+  have hMsym : ∀ x y, M x y = M y x := by
+    intro x y
+    dsimp only [M, matAdd, matSub, matScale, idMat]
+    rw [hashimotoMat_symm hAsym m x y, hashimotoMat_symm hAsym 1 x y]
+    by_cases hxy : x = y
+    · subst hxy; rfl
+    · have hyx : y ≠ x := Ne.symm hxy
+      simp [hxy, hyx]
+  have hMrow : ∀ x : V, ∑ y : V, M x y = (2 : ℤ) ^ m + 2 - 3 * u := by
+    intro x
+    dsimp only [M, matAdd, matSub, matScale]
+    rw [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
+      sum_hashimotoMat_cubic G hcubic m x, sum_hashimotoMat_cubic G hcubic 1 x]
+    have hid : ∑ y : V, idMat x y = 1 := by simp [idMat]
+    rw [hid]; ring
+  have hsq_lb : ((2 : ℤ) ^ m + 2 - 3 * u) ^ 2 ≤ matTrace (matMul M M) :=
+    matTrace_sq_ge_of_rowSum hMsym hMrow
+  have hexp := second_octave_3term_square_trace (adjMat G) (by omega : 2 ≤ m) u
+  have htr2m := taillessCard_eq_hashimotoMat_trace G hcubic (2 * m) (by omega)
+  have htrmp1 := taillessCard_eq_hashimotoMat_trace G hcubic (m + 1) (by omega)
+  have htrm := taillessCard_eq_hashimotoMat_trace G hcubic m (by omega)
+  have htrmm1 := taillessCard_eq_hashimotoMat_trace G hcubic (m - 1) (by omega)
+  have htr2 := taillessCard_eq_hashimotoMat_trace G hcubic 2 (by omega)
+  have htr1 : matTrace (hashimotoMat (adjMat G) 1) = 0 := by
+    simp [hashimotoMat, matTrace_adjMat]
+  have hTm0 : (taillessSet G m (by omega)).card = 0 := by
+    by_contra hne
+    exact hno_half (hasCycleOfLength_of_taillessCard_pos G hgirth (k := m) (by omega) (by omega)
+      (Nat.pos_of_ne_zero hne))
+  have hT20 : (taillessSet G 2 (by omega)).card = 0 :=
+    taillessCard_eq_zero_of_lt_girth G hgirth (by omega) (by omega)
+  simp only [h2m_even, hm1_odd, hm_even, hmm1_odd, show Even (2 : ℕ) by decide,
+    ↓reduceIte, add_zero, hTm0, hT20, Nat.cast_zero] at htr2m htrmp1 htrm htrmm1 htr2
+  have hT_mp1_nn : (0 : ℤ) ≤ ((taillessSet G (m + 1) (by omega)).card : ℤ) := Nat.cast_nonneg _
+  have hterm_mp1 : 0 ≤ 2 * u * ((taillessSet G (m + 1) (by omega)).card : ℤ) :=
+    mul_nonneg (by linarith) hT_mp1_nn
+  have htr2' : matTrace (hashimotoMat (adjMat G) 2) = -(Fintype.card V : ℤ) := by linarith
+  have htrm' : matTrace (hashimotoMat (adjMat G) m) = -(Fintype.card V : ℤ) := by linarith
+  have htr2m' : matTrace (hashimotoMat (adjMat G) (2 * m)) =
+      ((taillessSet G (2 * m) (by omega)).card : ℤ) - (Fintype.card V : ℤ) := by linarith
+  have htr_eq : matTrace (matMul M M) =
+      (((taillessSet G (2 * m) (by omega)).card : ℤ) -
+        4 * u * ((taillessSet G (m - 1) (by omega)).card : ℤ)) -
+      2 * u * ((taillessSet G (m + 1) (by omega)).card : ℤ) +
+      ((2 : ℤ) ^ (m + 1) + 3 * u ^ 2 - 2) * (Fintype.card V : ℤ) := by
+    dsimp only [M]
+    rw [hexp, htr1, htr2', htrm', htr2m', ← htrmp1, ← htrmm1]
+    ring
+  linarith
+
+/-- **Closed-Form Infinite Second-Octave Odd-Girth Closure (`∀ r ≥ 5`, Zero `sorry`s, Zero `decide`):**
+For **EVERY `r ≥ 5` simultaneously**, every finite nonempty $3$-regular graph `G` of girth
+`g ≥ 2 ^ (r - 1) - 1` with no `2 ^ (r - 1)`-cycle and
+$$|V(G)| \le 2^{2^{r-1} - 2r}$$
+unconditionally contains a `2 ^ r`-cycle (and satisfies Erdős #64)!
+Proved purely algebraically via the 3-term square `(H_{2^{r-1}} - u_r H_1 + I)^2`
+with `u_r = 2^{r-2} * 2^{2^{r-2}}` and the topology-free walk sieve `tailless_second_octave_odd_sieve`. -/
+theorem second_octave_infinite_odd_girth {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] [Nonempty V]
+    (hcubic : ∀ v : V, G.degree v = 3)
+    {r : ℕ} (hr : 5 ≤ r)
+    (hgirth : ∀ c : ℕ, 3 ≤ c → c < 2 ^ (r - 1) - 1 → ¬ HasCycleOfLength G c)
+    (hno_half : ¬ HasCycleOfLength G (2 ^ (r - 1)))
+    (hcard : Fintype.card V ≤ 2 ^ (2 ^ (r - 1) - 2 * r)) :
+    HasCycleOfLength G (2 ^ r) ∧ HasPowerOfTwoCycle G := by
+  have hc2r : HasCycleOfLength G (2 ^ r) := by
+    by_contra hno_full
+    have hR : 2 ≤ 2 ^ (r - 2) := by
+      have : 2 ^ 3 ≤ 2 ^ (r - 2) := Nat.pow_le_pow_right (by omega) (by omega)
+      omega
+    have hm_eq : 2 ^ (r - 1) = 2 * 2 ^ (r - 2) := by
+      rw [show r - 1 = (r - 2) + 1 by omega, pow_succ, mul_comm]
+    have h2m_eq : 2 * 2 ^ (r - 1) = 2 ^ r := by
+      conv_rhs => rw [show r = (r - 1) + 1 by omega, pow_succ, mul_comm]
+    have hmain_le := second_octave_3term_sieve_step G hcubic (2 ^ (r - 2)) (2 ^ (r - 1)) hR hm_eq
+      (((2 ^ (r - 2) : ℕ) : ℤ) * (2 : ℤ) ^ (2 ^ (r - 2))) rfl hgirth hno_half
+      (h2m_eq.symm ▸ hno_full)
+    have hstrict := second_octave_exp_bound r (2 ^ (r - 2)) (2 ^ (r - 1)) (Fintype.card V)
+      (((2 ^ (r - 2) : ℕ) : ℤ) * (2 : ℤ) ^ (2 ^ (r - 2))) hr rfl hm_eq rfl Fintype.card_pos hcard
+    exact not_lt_of_ge hmain_le hstrict
+  exact ⟨hc2r, ⟨2 ^ r, ⟨r, rfl, by omega⟩, hc2r⟩⟩
+
 end SecondOctaveHashimotoSieve
+
+/-!
+## Real-Symmetric Hermitian Trace Inequality (`H = B + B^T`, Non-Regular Universal Engine)
+
+For **any** finite square integer matrix `B : ι → ι → ℤ` (in particular `B = M^k` where `M` is the
+directed-edge non-backtracking Hashimoto matrix of an arbitrary **non-regular** graph `G` with
+`δ(G) ≥ 3`), the real-symmetric matrix `H = B + B^T` satisfies:
+1. Exact Frobenius–Trace Identity (`matTrace_add_transpose_sq`):
+   $$\operatorname{Tr}\bigl((B + B^T)^2\bigr) = 2 \operatorname{Tr}(B^2) + 2 \sum_{i, j} B_{i, j}^2;$$
+2. Row-Sum Cauchy–Schwarz Bound (`card_mul_matTrace_add_transpose_sq_ge`):
+   $$N \cdot \operatorname{Tr}\bigl((B + B^T)^2\bigr) \ge \sum_i \Bigl(\sum_j (B_{i, j} + B_{j, i})\Bigr)^2;$$
+3. Universal Flat-Vector Non-Regular Trace Inequality (`hermitian_trace_sq_lower_bound`):
+   $$N^2 \cdot \operatorname{Tr}(B^2) \ge 2 \Bigl(\sum_{i, j} B_{i, j}\Bigr)^2 - N^2 \sum_{i, j} B_{i, j}^2$$
+   (and for `B = matPow M k`, `N^2 * Tr(M^{2k}) ≥ 2 * (1^T M^k 1)^2 - N^2 * ||M^k||_F^2`),
+   with **zero regularity assumptions**, **zero eigenvalues**, and **zero `ℝ`**!
+-/
+
+section HermitianNonRegularTrace
+
+/-- Matrix transpose on `ι → ι → ℤ`. -/
+def matTranspose {ι : Type*} (B : ι → ι → ℤ) : ι → ι → ℤ :=
+  fun i j => B j i
+
+/-- Matrix integer power `matPow B k` on `ι → ι → ℤ`. -/
+def matPow {ι : Type*} [Fintype ι] [DecidableEq ι] (B : ι → ι → ℤ) : ℕ → (ι → ι → ℤ)
+  | 0 => idMat
+  | k + 1 => matMul (matPow B k) B
+
+theorem matPow_add {ι : Type*} [Fintype ι] [DecidableEq ι] (B : ι → ι → ℤ) (a b : ℕ) :
+    matPow B (a + b) = matMul (matPow B a) (matPow B b) := by
+  induction b with
+  | zero =>
+    simp only [Nat.add_zero, matPow, matMul_idMat_right]
+  | succ b ih =>
+    rw [← Nat.add_assoc, matPow, ih, matPow, matMul_assoc]
+
+theorem matPow_two_mul {ι : Type*} [Fintype ι] [DecidableEq ι] (B : ι → ι → ℤ) (k : ℕ) :
+    matPow B (2 * k) = matMul (matPow B k) (matPow B k) := by
+  rw [two_mul, matPow_add]
+
+/-- **Exact Real-Symmetric Frobenius–Trace Identity (`Tr((B + B^T)^2) = 2 Tr(B^2) + 2 ||B||_F^2`):**
+Holds unconditionally for EVERY finite square integer matrix `B : ι → ι → ℤ`. -/
+theorem matTrace_add_transpose_sq {ι : Type*} [Fintype ι] (B : ι → ι → ℤ) :
+    let H := matAdd B (matTranspose B)
+    matTrace (matMul H H) =
+      2 * matTrace (matMul B B) + 2 * ∑ i : ι, ∑ j : ι, (B i j) ^ 2 := by
+  intro H
+  unfold matTrace matMul
+  dsimp only [H, matAdd, matTranspose]
+  have hterm : ∀ i j : ι,
+      (B i j + B j i) * (B j i + B i j) =
+        2 * (B i j * B j i) + (B i j) ^ 2 + (B j i) ^ 2 := fun i j => by ring
+  simp_rw [hterm, Finset.sum_add_distrib, ← Finset.mul_sum]
+  have hswap : ∑ i : ι, ∑ j : ι, (B j i) ^ 2 = ∑ i : ι, ∑ j : ι, (B i j) ^ 2 :=
+    Finset.sum_comm
+  rw [hswap]
+  ring
+
+/-- **Row-Sum Cauchy–Schwarz Bound for `H = B + B^T`:**
+For any finite square integer matrix `B : ι → ι → ℤ` with `N = |ι|`,
+$$N \cdot \operatorname{Tr}\bigl((B + B^T)^2\bigr) \ge \sum_i \Bigl(\sum_j (B_{i, j} + B_{j, i})\Bigr)^2.$$ -/
+theorem card_mul_matTrace_add_transpose_sq_ge {ι : Type*} [Fintype ι] (B : ι → ι → ℤ) :
+    let H := matAdd B (matTranspose B)
+    ∑ i : ι, (∑ j : ι, H i j) ^ 2 ≤ (Fintype.card ι : ℤ) * matTrace (matMul H H) := by
+  intro H
+  have hHsym : ∀ i j : ι, H i j = H j i := fun i j => by
+    dsimp only [H, matAdd, matTranspose]; ring
+  have htr : matTrace (matMul H H) = ∑ i : ι, ∑ j : ι, (H i j) ^ 2 := by
+    unfold matTrace matMul
+    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
+    rw [hHsym j i, sq]
+  rw [htr, Finset.mul_sum]
+  refine Finset.sum_le_sum fun i _ => ?_
+  -- Cauchy–Schwarz on row `i`: `(∑ j, H i j)^2 ≤ N * ∑ j, (H i j)^2`
+  have hnn : (0 : ℤ) ≤ ∑ a : ι, ∑ b : ι, (H i a - H i b) ^ 2 :=
+    Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
+  have hsq : ∀ a b : ι, (H i a - H i b) ^ 2 = (H i a) ^ 2 + (H i b) ^ 2 - 2 * (H i a * H i b) :=
+    fun a b => by ring
+  have h1 : ∑ a : ι, ∑ _b : ι, (H i a) ^ 2 = (Fintype.card ι : ℤ) * ∑ a : ι, (H i a) ^ 2 := by
+    simp_rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum]
+  have h2 : ∑ _a : ι, ∑ b : ι, (H i b) ^ 2 = (Fintype.card ι : ℤ) * ∑ b : ι, (H i b) ^ 2 := by
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have h3 : ∑ a : ι, ∑ b : ι, (2 * (H i a * H i b)) = 2 * (∑ a : ι, H i a) ^ 2 := by
+    simp_rw [← Finset.mul_sum, ← Finset.sum_mul]; ring
+  have hexp : ∑ a : ι, ∑ b : ι, (H i a - H i b) ^ 2 =
+      2 * (Fintype.card ι : ℤ) * ∑ a : ι, (H i a) ^ 2 - 2 * (∑ a : ι, H i a) ^ 2 := by
+    simp_rw [hsq, Finset.sum_sub_distrib, Finset.sum_add_distrib]
+    rw [h1, h2, h3]; ring
+  linarith
+
+/-- **Flat-Vector Cauchy–Schwarz Bound for `H = B + B^T`:**
+$$N^2 \cdot \operatorname{Tr}\bigl((B + B^T)^2\bigr) \ge 4 \Bigl(\sum_{i, j} B_{i, j}\Bigr)^2.$$ -/
+theorem card_sq_mul_matTrace_add_transpose_sq_ge {ι : Type*} [Fintype ι] (B : ι → ι → ℤ) :
+    let H := matAdd B (matTranspose B)
+    4 * (∑ i : ι, ∑ j : ι, B i j) ^ 2 ≤ (Fintype.card ι : ℤ) ^ 2 * matTrace (matMul H H) := by
+  intro H
+  have hrow_cs : (∑ i : ι, ∑ j : ι, H i j) ^ 2 ≤
+      (Fintype.card ι : ℤ) * ∑ i : ι, (∑ j : ι, H i j) ^ 2 := by
+    let r : ι → ℤ := fun i => ∑ j : ι, H i j
+    have hnn : (0 : ℤ) ≤ ∑ a : ι, ∑ b : ι, (r a - r b) ^ 2 :=
+      Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
+    have hsq : ∀ a b : ι, (r a - r b) ^ 2 = (r a) ^ 2 + (r b) ^ 2 - 2 * (r a * r b) :=
+      fun a b => by ring
+    have h1 : ∑ a : ι, ∑ _b : ι, (r a) ^ 2 = (Fintype.card ι : ℤ) * ∑ a : ι, (r a) ^ 2 := by
+      simp_rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum]
+    have h2 : ∑ _a : ι, ∑ b : ι, (r b) ^ 2 = (Fintype.card ι : ℤ) * ∑ b : ι, (r b) ^ 2 := by
+      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    have h3 : ∑ a : ι, ∑ b : ι, (2 * (r a * r b)) = 2 * (∑ a : ι, r a) ^ 2 := by
+      simp_rw [← Finset.mul_sum, ← Finset.sum_mul]; ring
+    have hexp : ∑ a : ι, ∑ b : ι, (r a - r b) ^ 2 =
+        2 * (Fintype.card ι : ℤ) * ∑ a : ι, (r a) ^ 2 - 2 * (∑ a : ι, r a) ^ 2 := by
+      simp_rw [hsq, Finset.sum_sub_distrib, Finset.sum_add_distrib]
+      rw [h1, h2, h3]; ring
+    linarith
+  have hsumH : ∑ i : ι, ∑ j : ι, H i j = 2 * ∑ i : ι, ∑ j : ι, B i j := by
+    dsimp only [H, matAdd, matTranspose]
+    simp_rw [Finset.sum_add_distrib]
+    have hswap : ∑ i : ι, ∑ j : ι, B j i = ∑ i : ι, ∑ j : ι, B i j := Finset.sum_comm
+    rw [hswap]; ring
+  have hstep1 := card_mul_matTrace_add_transpose_sq_ge B
+  have hN_nn : (0 : ℤ) ≤ (Fintype.card ι : ℤ) := Nat.cast_nonneg _
+  have hstep2 : (Fintype.card ι : ℤ) * ∑ i : ι, (∑ j : ι, H i j) ^ 2 ≤
+      (Fintype.card ι : ℤ) ^ 2 * matTrace (matMul H H) := by
+    have := mul_le_mul_of_nonneg_left hstep1 hN_nn
+    linarith
+  have h4eq : (∑ i : ι, ∑ j : ι, H i j) ^ 2 = 4 * (∑ i : ι, ∑ j : ι, B i j) ^ 2 := by
+    rw [hsumH]; ring
+  linarith
+
+/-- **Universal Non-Regular Real-Symmetric Trace Lower Bound (Zero `sorry`s, Zero Regularity):**
+For ANY finite square integer matrix `B : ι → ι → ℤ` with `N = |ι|`:
+$$N^2 \cdot \operatorname{Tr}(B^2) \ge 2 \Bigl(\sum_{i, j} B_{i, j}\Bigr)^2 - N^2 \sum_{i, j} B_{i, j}^2.$$ -/
+theorem hermitian_trace_sq_lower_bound {ι : Type*} [Fintype ι] (B : ι → ι → ℤ) :
+    2 * (∑ i : ι, ∑ j : ι, B i j) ^ 2 - (Fintype.card ι : ℤ) ^ 2 * ∑ i : ι, ∑ j : ι, (B i j) ^ 2 ≤
+      (Fintype.card ι : ℤ) ^ 2 * matTrace (matMul B B) := by
+  have h1 := card_sq_mul_matTrace_add_transpose_sq_ge B
+  have h2 := matTrace_add_transpose_sq B
+  dsimp only at h1 h2
+  rw [h2] at h1
+  linarith
+
+/-- **Universal `2k`-th Power Non-Regular Trace Lower Bound (`B = M^k`, Zero `sorry`s):**
+For ANY finite square integer matrix `M : ι → ι → ℤ` (e.g. the directed-edge non-backtracking
+Hashimoto matrix of ANY non-regular graph with `δ(G) ≥ 3`), ANY `k : ℕ`, and `N = |ι|`:
+$$N^2 \cdot \operatorname{Tr}(M^{2k}) \ge 2 \Bigl(\sum_{i, j} (M^k)_{i, j}\Bigr)^2 - N^2 \sum_{i, j} (M^k)_{i, j}^2.$$ -/
+theorem hermitian_trace_pow_two_mul_lower_bound {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (M : ι → ι → ℤ) (k : ℕ) :
+    2 * (∑ i : ι, ∑ j : ι, matPow M k i j) ^ 2 -
+        (Fintype.card ι : ℤ) ^ 2 * ∑ i : ι, ∑ j : ι, (matPow M k i j) ^ 2 ≤
+      (Fintype.card ι : ℤ) ^ 2 * matTrace (matPow M (2 * k)) := by
+  rw [matPow_two_mul]
+  exact hermitian_trace_sq_lower_bound (matPow M k)
+
+/-! ### Dart Non-Backtracking Matrix & First Non-Regular `δ(G) ≥ 3` Spectral Power-of-Two Theorem -/
+
+/-- Oriented edges (darts) of a simple graph `G`: ordered adjacent pairs `(u, v)`. -/
+abbrev GraphDart {V : Type*} (G : SimpleGraph V) := {p : V × V // G.Adj p.1 p.2}
+
+/-- Directed-edge non-backtracking (Hashimoto) adjacency matrix `B_G` on `GraphDart G`:
+`nbMatrix G d₁ d₂ = 1` iff `d₁.1.2 = d₂.1.1 ∧ d₁.1.1 ≠ d₂.1.2`, else `0`. -/
+def nbMatrix {V : Type*} [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    GraphDart G → GraphDart G → ℤ :=
+  fun d₁ d₂ => if d₁.1.2 = d₂.1.1 ∧ d₁.1.1 ≠ d₂.1.2 then 1 else 0
+
+/-- A `k`-step non-backtracking dart walk `w : Fin (k + 1) → GraphDart G`. -/
+private def IsDartNBWalk {V : Type*} {G : SimpleGraph V} {k : ℕ}
+    (w : Fin (k + 1) → GraphDart G) : Prop :=
+  ∀ i : Fin k, (w i.castSucc).1.2 = (w i.succ).1.1 ∧ (w i.castSucc).1.1 ≠ (w i.succ).1.2
+
+private instance instDecidableIsDartNBWalk {V : Type*} [DecidableEq V] {G : SimpleGraph V} {k : ℕ}
+    (w : Fin (k + 1) → GraphDart G) : Decidable (IsDartNBWalk w) := by
+  unfold IsDartNBWalk; infer_instance
+
+/-- Exact cardinality of `GraphDart G`: `|GraphDart G| = 2 * |E(G)|`. -/
+theorem card_graphDart_eq_twice_edges {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] :
+    Fintype.card (GraphDart G) = 2 * G.edgeFinset.card := by
+  rw [← SimpleGraph.sum_degrees_eq_twice_card_edges]
+  have h1 : Fintype.card (GraphDart G) =
+      (Finset.univ.filter (fun p : V × V => G.Adj p.1 p.2)).card := by
+    rw [Fintype.card_subtype]
+  rw [h1]
+  have h2 : (Finset.univ.filter (fun p : V × V => G.Adj p.1 p.2)).card =
+      ∑ u : V, (Finset.univ.filter (fun v : V => G.Adj u v)).card := by
+    rw [Finset.card_eq_sum_ones, Finset.sum_filter, Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun u _ => ?_
+    rw [Finset.card_eq_sum_ones, Finset.sum_filter]
+  rw [h2]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+  congr 1; ext v; simp [SimpleGraph.mem_neighborFinset]
+
+/-- Every dart in a graph with `δ(G) ≥ 3` has at least `2` outgoing non-backtracking transitions. -/
+private theorem nbMatrix_rowSum_ge_two {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hdeg : MinDegreeAtLeast G 3)
+    (d₁ : GraphDart G) :
+    (2 : ℤ) ≤ ∑ d₂ : GraphDart G, nbMatrix G d₁ d₂ := by
+  let S : Finset V := (G.neighborFinset d₁.1.2).erase d₁.1.1
+  have hScard : 2 ≤ S.card := by
+    have hmem : d₁.1.1 ∈ G.neighborFinset d₁.1.2 :=
+      (G.mem_neighborFinset _ _).mpr d₁.2.symm
+    have hd := hdeg d₁.1.2
+    rw [Finset.card_erase_of_mem hmem, SimpleGraph.card_neighborFinset_eq_degree]
+    omega
+  have hsum_eq : ∑ d₂ : GraphDart G, nbMatrix G d₁ d₂ = (S.card : ℤ) := by
+    have hflt : ∑ d₂ : GraphDart G, nbMatrix G d₁ d₂ =
+        ((Finset.univ.filter (fun d₂ : GraphDart G =>
+          d₁.1.2 = d₂.1.1 ∧ d₁.1.1 ≠ d₂.1.2)).card : ℤ) := by
+      simp only [nbMatrix, Finset.sum_boole]
+    rw [hflt]
+    congr 1
+    refine Finset.card_bij (fun d₂ _ => d₂.1.2) ?_ ?_ ?_
+    · intro d₂ hd₂
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hd₂
+      refine Finset.mem_erase.mpr ⟨hd₂.2.symm, (G.mem_neighborFinset _ _).mpr ?_⟩
+      rw [hd₂.1]; exact d₂.2
+    · intro a ha b hb hab
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha hb
+      ext
+      · exact ha.1.symm.trans hb.1
+      · exact hab
+    · intro v hv
+      have hv1 := (Finset.mem_erase.mp hv).1
+      have hv2 := (G.mem_neighborFinset _ _).mp (Finset.mem_erase.mp hv).2
+      refine ⟨⟨(d₁.1.2, v), hv2⟩, ?_, rfl⟩
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      exact hv1.symm
+  rw [hsum_eq]; exact_mod_cast hScard
+
+/-- **Non-Regular Non-Backtracking Walk Expansion Bound (`nbWalkCount_ge`, Zero `sorry`s):**
+In ANY finite graph `G` with `MinDegreeAtLeast G 3` (NO regularity assumption!), the total number
+of `k`-step non-backtracking dart walks satisfies
+$$\sum_{d_1, d_2} ((B_G)^k)_{d_1, d_2} \ge |\text{Dart } G| \cdot 2^k = 2 |E(G)| \cdot 2^k.$$ -/
+theorem nbWalkCount_ge {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hdeg : MinDegreeAtLeast G 3) (k : ℕ) :
+    (Fintype.card (GraphDart G) : ℤ) * (2 : ℤ) ^ k ≤
+      ∑ d₁ : GraphDart G, ∑ d₂ : GraphDart G, matPow (nbMatrix G) k d₁ d₂ := by
+  have hrow : ∀ m : ℕ, ∀ d₁ : GraphDart G,
+      (2 : ℤ) ^ m ≤ ∑ d₂ : GraphDart G, matPow (nbMatrix G) m d₁ d₂ := by
+    intro m
+    induction m with
+    | zero =>
+      intro d₁
+      simp [matPow, idMat]
+    | succ m ih =>
+      intro d₁
+      have hnonneg : ∀ a b : GraphDart G, 0 ≤ matPow (nbMatrix G) m a b := by
+        clear ih d₁
+        induction m with
+        | zero => intro a b; simp [matPow, idMat]; split_ifs <;> omega
+        | succ m' ihm =>
+          intro a b
+          simp only [matPow, matMul]
+          refine Finset.sum_nonneg fun c _ => mul_nonneg (ihm a c) ?_
+          dsimp only [nbMatrix]; split_ifs <;> omega
+      simp only [matPow, matMul]
+      rw [Finset.sum_comm]
+      have hinner : ∀ c : GraphDart G,
+          matPow (nbMatrix G) m d₁ c * 2 ≤
+            ∑ d₂ : GraphDart G, matPow (nbMatrix G) m d₁ c * nbMatrix G c d₂ := by
+        intro c
+        rw [← Finset.mul_sum]
+        exact mul_le_mul_of_nonneg_left (nbMatrix_rowSum_ge_two G hdeg c) (hnonneg d₁ c)
+      calc (2 : ℤ) ^ (m + 1)
+          = (2 : ℤ) ^ m * 2 := by rw [pow_succ]
+        _ ≤ (∑ c : GraphDart G, matPow (nbMatrix G) m d₁ c) * 2 :=
+            mul_le_mul_of_nonneg_right (ih d₁) (by norm_num)
+        _ = ∑ c : GraphDart G, matPow (nbMatrix G) m d₁ c * 2 := Finset.sum_mul ..
+        _ ≤ ∑ c : GraphDart G, ∑ d₂ : GraphDart G, matPow (nbMatrix G) m d₁ c * nbMatrix G c d₂ :=
+            Finset.sum_le_sum fun c _ => hinner c
+  calc (Fintype.card (GraphDart G) : ℤ) * (2 : ℤ) ^ k
+      = ∑ _d₁ : GraphDart G, (2 : ℤ) ^ k := by simp [Finset.sum_const, nsmul_eq_mul]
+    _ ≤ ∑ d₁ : GraphDart G, ∑ d₂ : GraphDart G, matPow (nbMatrix G) k d₁ d₂ :=
+        Finset.sum_le_sum fun d₁ _ => hrow k d₁
+
+/-- Exact combinatorial interpretation: `matPow (nbMatrix G) k d₁ d₂` counts `k`-step
+non-backtracking dart walks from `d₁` to `d₂`. -/
+private theorem matPow_nbMatrix_eq_card {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] :
+    ∀ (k : ℕ) (d₁ d₂ : GraphDart G),
+      matPow (nbMatrix G) k d₁ d₂ =
+        ((Finset.univ.filter (fun w : Fin (k + 1) → GraphDart G =>
+          IsDartNBWalk w ∧ w 0 = d₁ ∧ w (Fin.last k) = d₂)).card : ℤ) := by
+  intro k
+  induction k with
+  | zero =>
+    intro d₁ d₂
+    simp only [matPow, idMat]
+    by_cases h : d₁ = d₂
+    · subst h
+      simp only [↓reduceIte]
+      have hcard : (Finset.univ.filter (fun w : Fin 1 → GraphDart G =>
+          IsDartNBWalk w ∧ w 0 = d₁ ∧ w (Fin.last 0) = d₁)).card = 1 := by
+        refine Finset.card_eq_one.mpr ⟨fun _ => d₁, ?_⟩
+        ext w
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+        constructor
+        · rintro ⟨_, h0, _⟩; funext i; rw [Fin.eq_zero i]; exact h0
+        · rintro rfl; exact ⟨fun i => Fin.elim0 i, rfl, rfl⟩
+      rw [hcard]; rfl
+    · simp only [h, ↓reduceIte]
+      have hcard : (Finset.univ.filter (fun w : Fin 1 → GraphDart G =>
+          IsDartNBWalk w ∧ w 0 = d₁ ∧ w (Fin.last 0) = d₂)).card = 0 := by
+        refine Finset.card_eq_zero.mpr (Finset.eq_empty_iff_forall_notMem.mpr ?_)
+        intro w hw
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw
+        exact h (hw.2.1.symm.trans hw.2.2)
+      rw [hcard]; rfl
+  | succ k ih =>
+    intro d₁ d₂
+    simp only [matPow, matMul]
+    let S := Finset.univ.filter (fun w : Fin (k + 2) → GraphDart G =>
+      IsDartNBWalk w ∧ w 0 = d₁ ∧ w (Fin.last (k + 1)) = d₂)
+    have hfib : (S.card : ℤ) = ∑ c : GraphDart G,
+        ((S.filter (fun w => w (Fin.last k).castSucc = c)).card : ℤ) := by
+      have hnat := Finset.card_eq_sum_card_fiberwise (s := S) (t := (Finset.univ : Finset (GraphDart G)))
+        (f := fun w : Fin (k + 2) → GraphDart G => w (Fin.last k).castSucc)
+        (fun _ _ => Finset.mem_coe.mpr (Finset.mem_univ _))
+      exact_mod_cast hnat
+    rw [hfib]
+    refine Finset.sum_congr rfl fun c _ => ?_
+    rw [ih d₁ c]
+    by_cases htr : c.1.2 = d₂.1.1 ∧ c.1.1 ≠ d₂.1.2
+    · have hnb : nbMatrix G c d₂ = 1 := by simp [nbMatrix, htr]
+      rw [hnb, mul_one]
+      congr 1
+      refine Finset.card_bij (fun w _ => Fin.snoc (α := fun _ => GraphDart G) w d₂) ?_ ?_ ?_
+      · intro w hw
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, S] at hw ⊢
+        refine ⟨⟨fun i => ?_, ?_, ?_⟩, ?_⟩
+        · refine Fin.lastCases ?_ (fun j => ?_) i
+          · simpa [Fin.snoc_castSucc, Fin.snoc_last, hw.2.2] using htr
+          · simpa [← Fin.castSucc_succ, Fin.snoc_castSucc] using hw.1 j
+        · simpa [Fin.snoc_castSucc] using hw.2.1
+        · simp [Fin.snoc_last]
+        · simpa [Fin.snoc_castSucc] using hw.2.2
+      · intro w₁ _ w₂ _ heq
+        funext i
+        have := congrFun heq i.castSucc
+        simpa [Fin.snoc_castSucc] using this
+      · intro w hw
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, S] at hw
+        refine ⟨Fin.init w, ?_, ?_⟩
+        · simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+          refine ⟨fun i => ?_, ?_, ?_⟩
+          · simpa [Fin.init, Fin.castSucc_succ] using hw.1.1 i.castSucc
+          · simpa [Fin.init] using hw.1.2.1
+          · simpa [Fin.init] using hw.2
+        · funext i
+          refine Fin.lastCases ?_ (fun j => by simp [Fin.snoc_castSucc, Fin.init]) i
+          simp [Fin.snoc_last, hw.1.2.2]
+    · simp only [nbMatrix, htr, ↓reduceIte, mul_zero]
+      symm
+      rw [Nat.cast_eq_zero, Finset.card_eq_zero]
+      refine Finset.eq_empty_iff_forall_notMem.mpr fun w hw => ?_
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, S] at hw
+      have hstep := hw.1.1 (Fin.last k)
+      rw [hw.2, Fin.succ_last, hw.1.2.2] at hstep
+      exact htr hstep
+
+/-- **Girth Entry Bound (`nbMatrix_pow_entry_le_one_of_girth`, Zero `sorry`s):**
+Whenever `G` has girth `≥ 2 * k - 1` (`k ≥ 1`), every entry `((B_G)^k)_{d₁, d₂}` is `0` or `1`,
+so `((B_G)^k)_{d₁, d₂}^2 = ((B_G)^k)_{d₁, d₂}` and `||B_G^k||_F^2 = 1^T B_G^k 1`! -/
+theorem nbMatrix_pow_entry_le_one_of_girth {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] {k : ℕ} (hk : 1 ≤ k)
+    (hgirth : ∀ c : ℕ, 3 ≤ c → c < 2 * k - 1 → ¬ HasCycleOfLength G c)
+    (d₁ d₂ : GraphDart G) :
+    matPow (nbMatrix G) k d₁ d₂ = 0 ∨ matPow (nbMatrix G) k d₁ d₂ = 1 := by
+  rw [matPow_nbMatrix_eq_card G k d₁ d₂]
+  have hle1 : (Finset.univ.filter (fun w : Fin (k + 1) → GraphDart G =>
+      IsDartNBWalk w ∧ w 0 = d₁ ∧ w (Fin.last k) = d₂)).card ≤ 1 := by
+    refine Finset.card_le_one.mpr ?_
+    intro w₁ hw₁ w₂ hw₂
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw₁ hw₂
+    -- Project to vertex NB walks of length `k - 1` from `d₁.1.2` to `d₂.1.1`!
+    let p₁ : Fin ((k - 1) + 1) → V := fun i => (w₁ ⟨i.1, by omega⟩).1.2
+    let p₂ : Fin ((k - 1) + 1) → V := fun i => (w₂ ⟨i.1, by omega⟩).1.2
+    have hproj_nb : ∀ (w : Fin (k + 1) → GraphDart G), IsDartNBWalk w →
+        IsNBWalk G (fun i : Fin ((k - 1) + 1) => (w ⟨i.1, by omega⟩).1.2) := by
+      intro w hw
+      refine ⟨fun i => ?_, fun i hi => ?_⟩
+      · have h1 := (hw ⟨i.1, by omega⟩).1
+        have hcs : (⟨i.1, by omega⟩ : Fin k).castSucc = ⟨i.1, by omega⟩ := rfl
+        have hsc : (⟨i.1, by omega⟩ : Fin k).succ = ⟨i.1 + 1, by omega⟩ := rfl
+        rw [hcs, hsc] at h1
+        have h2 := (w ⟨i.1 + 1, by omega⟩).2
+        simp only [Fin.val_castSucc, Fin.val_succ]
+        rw [h1]; exact h2
+      · dsimp only
+        have h1 := (hw ⟨i.1, by omega⟩).1
+        have hcs : (⟨i.1, by omega⟩ : Fin k).castSucc = ⟨i.1, by omega⟩ := rfl
+        rw [hcs] at h1
+        have h2 := (hw ⟨i.1 + 1, by omega⟩).2
+        have hidx : (⟨i.1 + 1, by omega⟩ : Fin k).castSucc = (⟨i.1, by omega⟩ : Fin k).succ := by
+          ext; rfl
+        have hidx2 : (⟨i.1 + 1, by omega⟩ : Fin k).succ = ⟨i.1 + 2, by omega⟩ := by ext; rfl
+        rw [hidx, hidx2] at h2
+        rw [h1]; exact h2
+    have hp_eq : p₁ = p₂ := by
+      refine nbWalk_unique_of_girth (g := 2 * k - 1) (r := k - 1) hgirth (Or.inl (by omega))
+        (hproj_nb w₁ hw₁.1) (hproj_nb w₂ hw₂.1) ?_ ?_
+      · dsimp only [p₁, p₂]; simp only [Fin.val_zero]
+        have h0 : (⟨0, by omega⟩ : Fin (k + 1)) = 0 := rfl
+        rw [h0, hw₁.2.1, hw₂.2.1]
+      · dsimp only [p₁, p₂, Fin.last]
+        have hstep1 := (hw₁.1 ⟨k - 1, by omega⟩).1
+        have hstep2 := (hw₂.1 ⟨k - 1, by omega⟩).1
+        have hlast : (⟨k - 1, by omega⟩ : Fin k).succ = Fin.last k := by ext; dsimp; omega
+        rw [hlast, hw₁.2.2] at hstep1
+        rw [hlast, hw₂.2.2] at hstep2
+        exact hstep1.trans hstep2.symm
+    funext i
+    by_cases hi0 : i = 0
+    · subst hi0; exact hw₁.2.1.trans hw₂.2.1.symm
+    · by_cases hil : i = Fin.last k
+      · subst hil; exact hw₁.2.2.trans hw₂.2.2.symm
+      · have hi_lt : i.1 < k := by
+          have := i.2; by_contra hge
+          apply hil; ext; dsimp [Fin.last]; omega
+        have hi_pos : 0 < i.1 := by
+          by_contra h0; apply hi0; ext; dsimp; omega
+        have h1 : (w₁ i).1.1 = (w₂ i).1.1 := by
+          have hs1 := (hw₁.1 ⟨i.1 - 1, by omega⟩).1
+          have hs2 := (hw₂.1 ⟨i.1 - 1, by omega⟩).1
+          have hsucc : (⟨i.1 - 1, by omega⟩ : Fin k).succ = i := by ext; dsimp; omega
+          rw [hsucc] at hs1 hs2
+          have hp := congrFun hp_eq ⟨i.1 - 1, by omega⟩
+          exact hs1.symm.trans (hp.trans hs2)
+        have h2 : (w₁ i).1.2 = (w₂ i).1.2 := congrFun hp_eq ⟨i.1, by omega⟩
+        ext <;> assumption
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hle1 with h0 | h1
+  · left; exact_mod_cast h0
+  · right; exact_mod_cast h1
+
+/-- **Trace-to-Simple-Cycle Bridge for Non-Regular Graphs (`hasCycleOfLength_of_nbMatrix_trace_pos`):**
+Whenever `3 ≤ L < 2 * g` and `0 < matTrace (matPow (nbMatrix G) L)`, `G` contains a simple `L`-cycle! -/
+theorem hasCycleOfLength_of_nbMatrix_trace_pos {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    {g L : ℕ} (hgirth : ∀ c : ℕ, 3 ≤ c → c < g → ¬ HasCycleOfLength G c)
+    (hL3 : 3 ≤ L) (hL2g : L < 2 * g)
+    (htr : 0 < matTrace (matPow (nbMatrix G) L)) :
+    HasCycleOfLength G L := by
+  have hex : ∃ d : GraphDart G, 0 < matPow (nbMatrix G) L d d := by
+    by_contra hall
+    push Not at hall
+    have hle : matTrace (matPow (nbMatrix G) L) ≤ 0 :=
+      Finset.sum_nonpos fun d _ => hall d
+    linarith
+  rcases hex with ⟨d, hd⟩
+  rw [matPow_nbMatrix_eq_card G L d d] at hd
+  have hpos : 0 < (Finset.univ.filter (fun w : Fin (L + 1) → GraphDart G =>
+      IsDartNBWalk w ∧ w 0 = d ∧ w (Fin.last L) = d)).card := Int.natCast_pos.mp hd
+  obtain ⟨w, hw⟩ := Finset.card_pos.mp hpos
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw
+  let v : Fin (L + 1) → V := fun i => (w i).1.1
+  have hv_nb : IsNBWalk G v := by
+    refine ⟨fun i => ?_, fun i hi => ?_⟩
+    · dsimp only [v]
+      rw [← (hw.1 i).1]; exact (w i.castSucc).2
+    · dsimp only [v]
+      have h1 := (hw.1 ⟨i.1, by omega⟩).2
+      have h2 := (hw.1 ⟨i.1 + 1, by omega⟩).1
+      have hidx : (⟨i.1 + 1, by omega⟩ : Fin L).castSucc = (⟨i.1, by omega⟩ : Fin L).succ := by ext; rfl
+      have hidx2 : (⟨i.1 + 1, by omega⟩ : Fin L).succ = ⟨i.1 + 2, by omega⟩ := by ext; rfl
+      rw [hidx, hidx2] at h2
+      rw [← h2]; exact h1
+  have hv_cl : v 0 = v (Fin.last L) := by
+    dsimp only [v]; rw [hw.2.1, hw.2.2]
+  have hv_tl : v ⟨1, by omega⟩ ≠ v ⟨L - 1, by omega⟩ := by
+    dsimp only [v]
+    have h0 := (hw.1 ⟨0, by omega⟩).1
+    have hlast := (hw.1 ⟨L - 1, by omega⟩).2
+    have hidx0 : (⟨0, by omega⟩ : Fin L).succ = ⟨1, by omega⟩ := rfl
+    have hcs0 : (⟨0, by omega⟩ : Fin L).castSucc = 0 := rfl
+    have hidxl : (⟨L - 1, by omega⟩ : Fin L).succ = Fin.last L := by ext; dsimp; omega
+    have hcsl : (⟨L - 1, by omega⟩ : Fin L).castSucc = ⟨L - 1, by omega⟩ := rfl
+    rw [hcs0, hidx0, hw.2.1] at h0
+    rw [hcsl, hidxl, hw.2.2] at hlast
+    rw [← h0]
+    exact Ne.symm hlast
+  exact hasCycleOfLength_of_taillessCard_pos G hgirth hL3 hL2g
+    (Finset.card_pos.mpr ⟨v, by
+      simp only [taillessSet, closedNBSet, Finset.mem_filter, Finset.mem_univ, true_and]
+      exact ⟨⟨hv_nb, hv_cl⟩, hv_tl⟩⟩)
+
+/-- **First Non-Regular `δ(G) ≥ 3` Spectral Power-of-Two Cycle Theorem (`nonregular_girth_hermitian_pow2_cycle`,
+Zero `sorry`s, Zero Regularity Assumption, Zero `decide`):**
+For EVERY `r ≥ 3`, EVERY finite nonempty graph `G` with `MinDegreeAtLeast G 3` (completely
+non-regular — arbitrary degrees `≥ 3`!), girth `≥ 2 ^ r - 1`, and `|E(G)| < 2 ^ (2 ^ (r - 1))`
+unconditionally contains a `2 ^ r`-cycle (and satisfies Erdős #64)! -/
+theorem nonregular_girth_hermitian_pow2_cycle {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] [Nonempty V]
+    (hdeg : MinDegreeAtLeast G 3)
+    {r : ℕ} (hr : 3 ≤ r)
+    (hgirth : ∀ c : ℕ, 3 ≤ c → c < 2 ^ r - 1 → ¬ HasCycleOfLength G c)
+    (hedges : G.edgeFinset.card < 2 ^ (2 ^ (r - 1))) :
+    HasCycleOfLength G (2 ^ r) ∧ HasPowerOfTwoCycle G := by
+  set k := 2 ^ (r - 1)
+  have hk4 : 4 ≤ k := by
+    have : 2 ^ 2 ≤ 2 ^ (r - 1) := Nat.pow_le_pow_right (by omega) (by omega)
+    simpa [k] using this
+  have h2k : 2 * k = 2 ^ r := by
+    dsimp only [k]; conv_rhs => rw [show r = (r - 1) + 1 by omega, pow_succ, mul_comm]
+  have hN_eq : Fintype.card (GraphDart G) = 2 * G.edgeFinset.card :=
+    card_graphDart_eq_twice_edges G
+  have hN_pos : 0 < Fintype.card (GraphDart G) := by
+    rw [hN_eq, ← SimpleGraph.sum_degrees_eq_twice_card_edges]
+    obtain ⟨v₀⟩ := ‹Nonempty V›
+    have hd := hdeg v₀
+    have hle : G.degree v₀ ≤ ∑ v : V, G.degree v :=
+      Finset.single_le_sum (f := fun v : V => G.degree v) (fun _ _ => Nat.zero_le _) (Finset.mem_univ v₀)
+    omega
+  have hN_lt : (Fintype.card (GraphDart G) : ℤ) < 2 * (2 : ℤ) ^ k := by
+    have : Fintype.card (GraphDart G) < 2 * 2 ^ k := by omega
+    exact_mod_cast this
+  set W : ℤ := ∑ d₁ : GraphDart G, ∑ d₂ : GraphDart G, matPow (nbMatrix G) k d₁ d₂
+  have hW_ge : (Fintype.card (GraphDart G) : ℤ) * (2 : ℤ) ^ k ≤ W := nbWalkCount_ge G hdeg k
+  have hN_pos_z : (0 : ℤ) < (Fintype.card (GraphDart G) : ℤ) := Int.natCast_pos.mpr hN_pos
+  have hW_pos : 0 < W := by
+    have : 0 < (Fintype.card (GraphDart G) : ℤ) * (2 : ℤ) ^ k :=
+      mul_pos hN_pos_z (pow_pos (by norm_num) k)
+    linarith
+  have hfrob_eq : ∑ d₁ : GraphDart G, ∑ d₂ : GraphDart G, (matPow (nbMatrix G) k d₁ d₂) ^ 2 = W := by
+    refine Finset.sum_congr rfl fun d₁ _ => Finset.sum_congr rfl fun d₂ _ => ?_
+    have h01 := nbMatrix_pow_entry_le_one_of_girth G (by omega : 1 ≤ k) (by simpa [h2k] using hgirth) d₁ d₂
+    rcases h01 with h0 | h1
+    · rw [h0]; norm_num
+    · rw [h1]; norm_num
+  have htr_lb := hermitian_trace_pow_two_mul_lower_bound (nbMatrix G) k
+  rw [hfrob_eq, h2k] at htr_lb
+  have h2W_gt : (Fintype.card (GraphDart G) : ℤ) ^ 2 < 2 * W := by
+    have h1 : (Fintype.card (GraphDart G) : ℤ) ^ 2 <
+        (Fintype.card (GraphDart G) : ℤ) * (2 * (2 : ℤ) ^ k) := by
+      have := mul_lt_mul_of_pos_left hN_lt hN_pos_z
+      linarith [sq (Fintype.card (GraphDart G) : ℤ)]
+    linarith
+  have htr_pos : 0 < matTrace (matPow (nbMatrix G) (2 ^ r)) := by
+    have hprod_pos : 0 < 2 * W ^ 2 - (Fintype.card (GraphDart G) : ℤ) ^ 2 * W := by
+      have hfac : 2 * W ^ 2 - (Fintype.card (GraphDart G) : ℤ) ^ 2 * W =
+          W * (2 * W - (Fintype.card (GraphDart G) : ℤ) ^ 2) := by ring
+      rw [hfac]
+      exact mul_pos hW_pos (by linarith)
+    have hN2_pos : 0 < (Fintype.card (GraphDart G) : ℤ) ^ 2 := by positivity
+    have hmul_pos : 0 < (Fintype.card (GraphDart G) : ℤ) ^ 2 * matTrace (matPow (nbMatrix G) (2 ^ r)) :=
+      lt_of_lt_of_le hprod_pos htr_lb
+    exact pos_of_mul_pos_right hmul_pos (le_of_lt hN2_pos)
+  have hcyc : HasCycleOfLength G (2 ^ r) :=
+    hasCycleOfLength_of_nbMatrix_trace_pos G hgirth (by omega) (by omega) htr_pos
+  exact ⟨hcyc, ⟨2 ^ r, ⟨r, rfl, by omega⟩, hcyc⟩⟩
+
+end HermitianNonRegularTrace
+
+/-! ## Section: Bipartite Max-Cut, Degree Peeling, BFS-Layer Density & Frontier Average-Degree Bound
+
+This section formalizes the universal (all-`n`, all-girth) structural machinery underlying
+Verstraëte-style BFS-layer arguments and average-degree reductions:
+1. **`exists_bipartite_spanning_subgraph_ge_half_edges`** (Max-Cut): every finite graph `G`
+   contains a bipartite spanning subgraph `B ≤ G` with `G.degree v ≤ 2 * B.degree v` for all `v`,
+   hence `G.edgeFinset.card ≤ 2 * B.edgeFinset.card`.
+2. **`exists_induced_minDegree_of_sum_deg_gt`** (Iterative Degree Peeling): any finite graph `B`
+   with `2 * (d - 1) * |V| < ∑ v, B.degree v` contains a nonempty induced subgraph of minimum
+   degree `≥ d`.
+3. **`exists_bipartite_minDegree_subgraph`**: combining (1) and (2), every finite graph `G` with
+   `4 * (d - 1) * |V| < 2 * |E(G)|` contains a nonempty bipartite subgraph of minimum degree `≥ d`.
+4. **`bipartite_bfs_layer_indep`** and **`exists_dense_bfs_layer_pair`**: in any connected
+   bipartite graph `B`, every BFS layer `L_i = {v | B.dist r v = i}` is an independent set, and
+   some adjacent layer-pair `L_i ∪ L_{i+1}` has average degree at least half the average degree of `B`.
+5. **`avg_degree_lt_six_of_min_deg_edge_eq_three`**: every finite nonempty graph `H` where every
+   edge satisfies `min (H.degree u) (H.degree v) = 3` (in particular every graph in
+   `Erdos64OpenFrontier`) satisfies the sharp universal bound `2 * |E(H)| < 6 * |V(H)|`.
+-/
+section VerstraeteBipartiteBFS
+
+/-- The bipartite spanning subgraph of `G` consisting of all edges crossing a 2-coloring `c : V → Bool`. -/
+def cutGraph {V : Type*} (G : SimpleGraph V) (c : V → Bool) : SimpleGraph V where
+  Adj u v := G.Adj u v ∧ c u ≠ c v
+  symm := ⟨fun _ _ ⟨h, hc⟩ => ⟨G.adj_symm h, hc.symm⟩⟩
+  loopless := ⟨fun _ ⟨h, _⟩ => G.loopless.irrefl _ h⟩
+
+private instance instDecidableRelCutGraph {V : Type*} (G : SimpleGraph V) [DecidableRel G.Adj]
+    (c : V → Bool) : DecidableRel (cutGraph G c).Adj :=
+  fun u v => inferInstanceAs (Decidable (G.Adj u v ∧ c u ≠ c v))
+
+/-- Total directed crossing edges (twice the number of crossing edges) for a 2-coloring `c`. -/
+def cutDartCount {V : Type*} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (c : V → Bool) : ℕ :=
+  ∑ u : V, (Finset.univ.filter (fun v : V => G.Adj u v ∧ c u ≠ c v)).card
+
+/-- **Max-Cut Bipartite Spanning Subgraph (`exists_bipartite_spanning_subgraph_ge_half_edges`):**
+Every finite graph `G` admits a 2-coloring `c : V → Bool` whose crossing subgraph `B = cutGraph G c`
+satisfies `B ≤ G`, `∀ u v, B.Adj u v → c u ≠ c v`, `∀ v, G.degree v ≤ 2 * B.degree v`, and
+`G.edgeFinset.card ≤ 2 * B.edgeFinset.card`. -/
+theorem exists_bipartite_spanning_subgraph_ge_half_edges {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] :
+    ∃ c : V → Bool,
+      cutGraph G c ≤ G ∧
+      (∀ u v : V, (cutGraph G c).Adj u v → c u ≠ c v) ∧
+      (∀ v : V, G.degree v ≤ 2 * (cutGraph G c).degree v) ∧
+      G.edgeFinset.card ≤ 2 * (cutGraph G c).edgeFinset.card := by
+  obtain ⟨c, _, hc_max⟩ :=
+    Finset.exists_max_image (Finset.univ : Finset (V → Bool)) (cutDartCount G) Finset.univ_nonempty
+  have hdeg : ∀ u : V, G.degree u ≤ 2 * (cutGraph G c).degree u := by
+    intro u
+    let c' : V → Bool := Function.update c u (!c u)
+    have hle : cutDartCount G c' ≤ cutDartCount G c := hc_max c' (Finset.mem_univ c')
+    let D_diff := Finset.univ.filter (fun v : V => G.Adj u v ∧ c u ≠ c v)
+    let D_same := Finset.univ.filter (fun v : V => G.Adj u v ∧ c u = c v)
+    have hsplit_u : G.degree u = D_diff.card + D_same.card := by
+      have hdisj : Disjoint D_diff D_same := by
+        rw [Finset.disjoint_filter]
+        intro v _ h1 h2; exact h1.2 h2.2
+      have hunion : D_diff ∪ D_same = G.neighborFinset u := by
+        ext v
+        simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
+          SimpleGraph.mem_neighborFinset, D_diff, D_same]
+        tauto
+      rw [← Finset.card_union_of_disjoint hdisj, hunion, SimpleGraph.card_neighborFinset_eq_degree]
+    have hBdeg : (cutGraph G c).degree u = D_diff.card := by
+      rw [← SimpleGraph.card_neighborFinset_eq_degree]
+      congr 1; ext v
+      rw [SimpleGraph.mem_neighborFinset]
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, cutGraph, D_diff]
+    -- Compare cutDartCount G c' and cutDartCount G c term by term!
+    have hsum_rel : cutDartCount G c' + 2 * D_diff.card = cutDartCount G c + 2 * D_same.card := by
+      unfold cutDartCount
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ u)]
+      conv_rhs => rw [← Finset.add_sum_erase _ _ (Finset.mem_univ u)]
+      have hu_term : (Finset.univ.filter (fun v : V => G.Adj u v ∧ c' u ≠ c' v)).card = D_same.card := by
+        congr 1; ext v
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, D_same, c']
+        by_cases hvu : v = u
+        · subst hvu; simp [G.loopless.irrefl]
+        · simp [Function.update_self, Function.update_of_ne hvu]
+      have hrest :
+          ∑ x ∈ Finset.univ.erase u, (Finset.univ.filter (fun v : V => G.Adj x v ∧ c' x ≠ c' v)).card
+            + D_diff.card =
+          ∑ x ∈ Finset.univ.erase u, (Finset.univ.filter (fun v : V => G.Adj x v ∧ c x ≠ c v)).card
+            + D_same.card := by
+        -- Rewrite D_diff.card and D_same.card as indicator sums over univ.erase u
+        have hd_ind : D_diff.card =
+            ∑ x ∈ Finset.univ.erase u, if G.Adj x u ∧ c x ≠ c u then 1 else 0 := by
+          rw [Finset.sum_boole, Nat.cast_id]
+          congr 1; ext x
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, and_true, D_diff]
+          constructor
+          · rintro ⟨h, hne⟩
+            exact ⟨(G.ne_of_adj h).symm, G.adj_symm h, hne.symm⟩
+          · rintro ⟨_, h, hne⟩
+            exact ⟨G.adj_symm h, hne.symm⟩
+        have hs_ind : D_same.card =
+            ∑ x ∈ Finset.univ.erase u, if G.Adj x u ∧ c x = c u then 1 else 0 := by
+          rw [Finset.sum_boole, Nat.cast_id]
+          congr 1; ext x
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, and_true, D_same]
+          constructor
+          · rintro ⟨h, heq⟩
+            exact ⟨(G.ne_of_adj h).symm, G.adj_symm h, heq.symm⟩
+          · rintro ⟨_, h, heq⟩
+            exact ⟨G.adj_symm h, heq.symm⟩
+        rw [hd_ind, hs_ind, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+        refine Finset.sum_congr rfl fun x hx => ?_
+        have hxu : x ≠ u := (Finset.mem_erase.mp hx).1
+        -- Split each filter at v = u vs v ≠ u
+        have hsplit_x : ∀ (f : V → Bool),
+            (Finset.univ.filter (fun v : V => G.Adj x v ∧ f x ≠ f v)).card =
+            ((Finset.univ.erase u).filter (fun v : V => G.Adj x v ∧ f x ≠ f v)).card +
+            (if G.Adj x u ∧ f x ≠ f u then 1 else 0) := by
+          intro f
+          have h1 : (Finset.univ.filter (fun v : V => G.Adj x v ∧ f x ≠ f v)).card =
+              ∑ v : V, if G.Adj x v ∧ f x ≠ f v then 1 else 0 := by
+            rw [Finset.sum_boole, Nat.cast_id]
+          have h2 : ((Finset.univ.erase u).filter (fun v : V => G.Adj x v ∧ f x ≠ f v)).card =
+              ∑ v ∈ Finset.univ.erase u, if G.Adj x v ∧ f x ≠ f v then 1 else 0 := by
+            rw [Finset.sum_boole, Nat.cast_id]
+          rw [h1, h2, ← Finset.add_sum_erase _ _ (Finset.mem_univ u), add_comm]
+        rw [hsplit_x c', hsplit_x c]
+        have hsame_erase :
+            ((Finset.univ.erase u).filter (fun v : V => G.Adj x v ∧ c' x ≠ c' v)).card =
+            ((Finset.univ.erase u).filter (fun v : V => G.Adj x v ∧ c x ≠ c v)).card := by
+          congr 1; ext v
+          simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true, c']
+          by_cases hvu : v = u
+          · simp [hvu]
+          · simp [hvu, Function.update_of_ne hxu, Function.update_of_ne hvu]
+        have hflip_u : (if G.Adj x u ∧ c' x ≠ c' u then 1 else 0) =
+            (if G.Adj x u ∧ c x = c u then 1 else 0) := by
+          simp only [c', Function.update_of_ne hxu, Function.update_self]
+          by_cases hcx : c x = c u <;> simp [hcx]
+        rw [hsame_erase, hflip_u]
+        omega
+      dsimp only [D_diff, D_same] at hu_term hrest ⊢
+      rw [hu_term]
+      omega
+    rw [hsplit_u, hBdeg]
+    omega
+  refine ⟨c, fun _ _ h => h.1, fun _ _ h => h.2, hdeg, ?_⟩
+  have h1 := G.sum_degrees_eq_twice_card_edges
+  have h2 := (cutGraph G c).sum_degrees_eq_twice_card_edges
+  have hsum : ∑ v : V, G.degree v ≤ ∑ v : V, 2 * (cutGraph G c).degree v :=
+    Finset.sum_le_sum fun v _ => hdeg v
+  rw [← Finset.mul_sum, h1, h2] at hsum
+  omega
+
+/-- **Iterative Degree Peeling (`exists_induced_minDegree_of_sum_deg_gt`):**
+Whenever a vertex subset `S : Finset V` has `2 * (d - 1) * S.card < ∑ u ∈ S, (S.filter (B.Adj u)).card`,
+iteratively deleting vertices of internal degree `< d` preserves the strict inequality and therefore
+terminates at a nonempty subset `T ⊆ S` with internal minimum degree `≥ d`. -/
+theorem exists_induced_minDegree_of_sum_deg_gt {V : Type*} [Fintype V] [DecidableEq V]
+    (B : SimpleGraph V) [DecidableRel B.Adj] {d : ℕ} (hd : 1 ≤ d) :
+    ∀ (n : ℕ) (S : Finset V), S.card = n →
+      2 * (d - 1) * S.card < ∑ u ∈ S, (S.filter (B.Adj u)).card →
+      ∃ T : Finset V, T ⊆ S ∧ T.Nonempty ∧ ∀ u ∈ T, d ≤ (T.filter (B.Adj u)).card := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    intro S hScard hsum
+    by_cases hall : ∀ u ∈ S, d ≤ (S.filter (B.Adj u)).card
+    · have hne : S.Nonempty := by
+        by_contra hempty
+        rw [Finset.not_nonempty_iff_eq_empty] at hempty
+        subst hempty; simp at hsum
+      exact ⟨S, Finset.Subset.refl S, hne, hall⟩
+    · push Not at hall
+      obtain ⟨u, huS, hu_lt⟩ := hall
+      let S' := S.erase u
+      have hS'card : S'.card = n - 1 := by
+        rw [Finset.card_erase_of_mem huS, hScard]
+      have hnpos : 0 < n := by
+        rw [← hScard]; exact Finset.card_pos.mpr ⟨u, huS⟩
+      have hsum_step :
+          ∑ x ∈ S', (S'.filter (B.Adj x)).card + 2 * (S.filter (B.Adj u)).card =
+          ∑ x ∈ S, (S.filter (B.Adj x)).card := by
+        rw [← Finset.add_sum_erase _ _ huS]
+        have hsym : (S.filter (B.Adj u)).card =
+            ∑ x ∈ S', if B.Adj x u then 1 else 0 := by
+          rw [Finset.sum_boole, Nat.cast_id]
+          congr 1; ext x
+          simp only [Finset.mem_filter, Finset.mem_erase, S']
+          constructor
+          · rintro ⟨hxS, hux⟩
+            exact ⟨⟨fun hxu => B.ne_of_adj hux hxu.symm, hxS⟩, B.adj_symm hux⟩
+          · rintro ⟨⟨_, hxS⟩, hxu⟩
+            exact ⟨hxS, B.adj_symm hxu⟩
+        have hstep_each : ∀ x ∈ S',
+            (S'.filter (B.Adj x)).card + (if B.Adj x u then 1 else 0) =
+            (S.filter (B.Adj x)).card := by
+          intro x _
+          have h1 : (S.filter (B.Adj x)).card = ∑ y ∈ S, if B.Adj x y then 1 else 0 := by
+            rw [Finset.sum_boole, Nat.cast_id]
+          have h2 : (S'.filter (B.Adj x)).card = ∑ y ∈ S', if B.Adj x y then 1 else 0 := by
+            rw [Finset.sum_boole, Nat.cast_id]
+          rw [h1, h2, ← Finset.add_sum_erase _ _ huS, add_comm]
+        have hsum_eq : ∑ x ∈ S', ((S'.filter (B.Adj x)).card + (if B.Adj x u then 1 else 0)) =
+            ∑ x ∈ S', (S.filter (B.Adj x)).card :=
+          Finset.sum_congr rfl hstep_each
+        rw [Finset.sum_add_distrib, ← hsym] at hsum_eq
+        dsimp only [S'] at hsum_eq ⊢
+        omega
+      have hS'sum : 2 * (d - 1) * S'.card < ∑ x ∈ S', (S'.filter (B.Adj x)).card := by
+        have hle : (S.filter (B.Adj u)).card ≤ d - 1 := by omega
+        have hcard_rel : S.card = S'.card + 1 := by
+          rw [Finset.card_erase_of_mem huS]; omega
+        rw [hcard_rel] at hsum
+        have hmul : 2 * (d - 1) * (S'.card + 1) = 2 * (d - 1) * S'.card + 2 * (d - 1) := by ring
+        rw [hmul] at hsum
+        omega
+      obtain ⟨T, hTS', hTne, hTdeg⟩ := ih (n - 1) (by omega) S' hS'card hS'sum
+      exact ⟨T, hTS'.trans (Finset.erase_subset u S), hTne, hTdeg⟩
+
+/-- **Bipartite Large-Minimum-Degree Reduction (`exists_bipartite_minDegree_subgraph`):**
+Every finite graph `G` with `4 * (d - 1) * |V(G)| < 2 * |E(G)|` (`d ≥ 1`, e.g. average degree `≥ 4 * d`
+for nonempty `G`) contains a nonempty bipartite subgraph `B.induce T` (`B = cutGraph G c ≤ G`) with
+minimum degree `≥ d`. -/
+theorem exists_bipartite_minDegree_subgraph {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] {d : ℕ} (hd : 1 ≤ d)
+    (havg : 4 * (d - 1) * Fintype.card V < 2 * G.edgeFinset.card) :
+    ∃ (c : V → Bool) (T : Finset V),
+      T.Nonempty ∧
+      cutGraph G c ≤ G ∧
+      (∀ u v : V, (cutGraph G c).Adj u v → c u ≠ c v) ∧
+      ∀ u ∈ T, d ≤ (T.filter ((cutGraph G c).Adj u)).card := by
+  obtain ⟨c, hle, hbip, _, hedge⟩ := exists_bipartite_spanning_subgraph_ge_half_edges G
+  have hsumB : 2 * (d - 1) * (Finset.univ : Finset V).card <
+      ∑ u ∈ (Finset.univ : Finset V), ((Finset.univ : Finset V).filter ((cutGraph G c).Adj u)).card := by
+    have hdeg_eq : ∀ u : V, ((Finset.univ : Finset V).filter ((cutGraph G c).Adj u)).card =
+        (cutGraph G c).degree u := by
+      intro u
+      rw [← SimpleGraph.card_neighborFinset_eq_degree]
+      congr 1; ext v; simp [SimpleGraph.mem_neighborFinset]
+    simp_rw [hdeg_eq]
+    rw [(cutGraph G c).sum_degrees_eq_twice_card_edges, Finset.card_univ]
+    have hmul : 4 * (d - 1) * Fintype.card V = 2 * (2 * (d - 1) * Fintype.card V) := by ring
+    omega
+  obtain ⟨T, _, hTne, hTdeg⟩ :=
+    exists_induced_minDegree_of_sum_deg_gt (cutGraph G c) hd (Fintype.card V) Finset.univ
+      Finset.card_univ hsumB
+  exact ⟨c, T, hTne, hle, hbip, hTdeg⟩
+
+/-- **Bipartite BFS-Layer Independence (`bipartite_bfs_layer_indep`):**
+In any connected bipartite graph `B` (with 2-coloring `c : V → Bool`), every vertex at BFS distance `k`
+from a root `r` has color `if k % 2 = 0 then c r else !c r`; consequently, no two adjacent vertices
+lie in the same BFS layer (`B.dist r u ≠ B.dist r v`), so every edge connects consecutive layers. -/
+theorem bipartite_bfs_layer_color {V : Type*} (B : SimpleGraph V) (c : V → Bool)
+    (hbip : ∀ u v : V, B.Adj u v → c u ≠ c v) :
+    ∀ {u v : V} (p : B.Walk u v), c v = if p.length % 2 = 0 then c u else !c u := by
+  intro u v p
+  induction p with
+  | nil => simp
+  | @cons a b w hab p ih =>
+    have hcb : c b = !c a := by
+      have hne := hbip a b hab
+      cases hca : c a <;> cases hcb' : c b <;> simp_all
+    rw [ih, hcb, SimpleGraph.Walk.length_cons]
+    by_cases hmod : p.length % 2 = 0
+    · have h1 : (p.length + 1) % 2 = 1 := by omega
+      simp [hmod, h1]
+    · have h1 : (p.length + 1) % 2 = 0 := by omega
+      simp [hmod, h1]
+
+/-- Shortest-path (BFS) distance in a connected graph `B` from root `r` to `v`. -/
+noncomputable def bfsLayerDist {V : Type*} (B : SimpleGraph V) (hconn : B.Connected) (r v : V) : ℕ := by
+  classical
+  exact Nat.find (show ∃ k : ℕ, ∃ p : B.Walk r v, p.length = k from
+    let ⟨p⟩ := hconn r v; ⟨p.length, p, rfl⟩)
+
+lemma exists_walk_length_eq_bfsLayerDist {V : Type*} (B : SimpleGraph V) (hconn : B.Connected) (r v : V) :
+    ∃ p : B.Walk r v, p.length = bfsLayerDist B hconn r v := by
+  classical
+  exact Nat.find_spec (show ∃ k : ℕ, ∃ p : B.Walk r v, p.length = k from
+    let ⟨p⟩ := hconn r v; ⟨p.length, p, rfl⟩)
+
+lemma bfsLayerDist_le_length {V : Type*} (B : SimpleGraph V) (hconn : B.Connected) {r v : V}
+    (p : B.Walk r v) : bfsLayerDist B hconn r v ≤ p.length := by
+  classical
+  exact Nat.find_min' _ ⟨p, rfl⟩
+
+lemma bfsLayerDist_le_add_of_adj {V : Type*} (B : SimpleGraph V) (hconn : B.Connected) {r u v : V}
+    (huv : B.Adj u v) : bfsLayerDist B hconn r v ≤ bfsLayerDist B hconn r u + 1 := by
+  obtain ⟨p, hp⟩ := exists_walk_length_eq_bfsLayerDist B hconn r u
+  have hle := bfsLayerDist_le_length B hconn (p.concat huv)
+  rw [SimpleGraph.Walk.length_concat, hp] at hle
+  exact hle
+
+theorem bipartite_bfs_layer_indep {V : Type*} (B : SimpleGraph V) (c : V → Bool)
+    (hbip : ∀ u v : V, B.Adj u v → c u ≠ c v) (hconn : B.Connected) (r u v : V)
+    (huv : B.Adj u v) : bfsLayerDist B hconn r u ≠ bfsLayerDist B hconn r v := by
+  intro heq
+  obtain ⟨pu, hpu⟩ := exists_walk_length_eq_bfsLayerDist B hconn r u
+  obtain ⟨pv, hpv⟩ := exists_walk_length_eq_bfsLayerDist B hconn r v
+  have hcu := bipartite_bfs_layer_color B c hbip pu
+  have hcv := bipartite_bfs_layer_color B c hbip pv
+  rw [hpu] at hcu
+  rw [hpv, ← heq] at hcv
+  exact hbip u v huv (hcu.trans hcv.symm)
+
+/-- **Dense BFS Layer-Pair Averaging (`exists_dense_bfs_layer_pair`):**
+In any connected bipartite graph `B` with `2 * d * |V(B)| < 2 * |E(B)|` (`d ≥ 1`), there exists a
+BFS layer index `i < |V(B)|` such that the induced subgraph on `L_i ∪ L_{i+1}` satisfies
+`d * |L_i ∪ L_{i+1}| < ∑ u ∈ L_i ∪ L_{i+1}, ((L_i ∪ L_{i+1}).filter (B.Adj u)).card`
+(average degree strictly exceeding `d`, i.e. at least half the global average degree of `B`). -/
+theorem exists_dense_bfs_layer_pair {V : Type*} [Fintype V] [DecidableEq V]
+    (B : SimpleGraph V) [DecidableRel B.Adj] (c : V → Bool)
+    (hbip : ∀ u v : V, B.Adj u v → c u ≠ c v) (hconn : B.Connected) (r : V)
+    {d : ℕ} (havg : 2 * d * Fintype.card V < 2 * B.edgeFinset.card) :
+    ∃ i < Fintype.card V,
+      let L := Finset.univ.filter (fun v : V => bfsLayerDist B hconn r v = i ∨ bfsLayerDist B hconn r v = i + 1)
+      d * L.card < ∑ u ∈ L, (L.filter (B.Adj u)).card := by
+  classical
+  let n := Fintype.card V
+  let L : ℕ → Finset V := fun i =>
+    Finset.univ.filter (fun v : V => bfsLayerDist B hconn r v = i ∨ bfsLayerDist B hconn r v = i + 1)
+  have hdist_lt : ∀ v : V, bfsLayerDist B hconn r v < n := by
+    intro v
+    obtain ⟨p, _⟩ := exists_walk_length_eq_bfsLayerDist B hconn r v
+    let sp := p.toPath
+    have hle1 : bfsLayerDist B hconn r v ≤ sp.1.length := bfsLayerDist_le_length B hconn sp.1
+    have hle2 : sp.1.length < n := by
+      have hnd := sp.2.support_nodup
+      have hlen := SimpleGraph.Walk.length_support sp.1
+      have hcard : sp.1.support.length ≤ Fintype.card V := by
+        simpa [List.toFinset_card_of_nodup hnd] using Finset.card_le_univ sp.1.support.toFinset
+      omega
+    omega
+  -- Sum of |L i| over i ∈ range n is ≤ 2 * n
+  have hsum_card : ∑ i ∈ Finset.range n, (L i).card ≤ 2 * n := by
+    have h1 : ∀ i ∈ Finset.range n, (L i).card =
+        ∑ v : V, if bfsLayerDist B hconn r v = i ∨ bfsLayerDist B hconn r v = i + 1 then 1 else 0 := by
+      intro i _; rw [Finset.sum_boole, Nat.cast_id]
+    rw [Finset.sum_congr rfl h1, Finset.sum_comm]
+    calc ∑ v : V, ∑ i ∈ Finset.range n,
+            (if bfsLayerDist B hconn r v = i ∨ bfsLayerDist B hconn r v = i + 1 then 1 else 0)
+        ≤ ∑ _v : V, 2 := by
+          refine Finset.sum_le_sum fun v _ => ?_
+          have hsub : (Finset.range n).filter
+              (fun i => bfsLayerDist B hconn r v = i ∨ bfsLayerDist B hconn r v = i + 1) ⊆
+              {bfsLayerDist B hconn r v, bfsLayerDist B hconn r v - 1} := by
+            intro i hi
+            simp only [Finset.mem_filter, Finset.mem_range] at hi
+            simp only [Finset.mem_insert, Finset.mem_singleton]
+            omega
+          have hcard := Finset.card_le_card hsub
+          have h2 : ({bfsLayerDist B hconn r v, bfsLayerDist B hconn r v - 1} : Finset ℕ).card ≤ 2 :=
+            Finset.card_le_two
+          rw [Finset.sum_boole, Nat.cast_id]
+          omega
+      _ = 2 * n := by simp [n, mul_comm]
+  -- Every directed edge (u, v) lies in L (min (bfsLayerDist r u) (bfsLayerDist r v))!
+  have hsum_deg : 2 * B.edgeFinset.card ≤ ∑ i ∈ Finset.range n, ∑ u ∈ L i, ((L i).filter (B.Adj u)).card := by
+    rw [← B.sum_degrees_eq_twice_card_edges]
+    have hdeg_sum : ∑ u : V, B.degree u = ∑ u : V, ∑ v : V, if B.Adj u v then 1 else 0 := by
+      refine Finset.sum_congr rfl fun u _ => ?_
+      rw [Finset.sum_boole, Nat.cast_id, ← SimpleGraph.card_neighborFinset_eq_degree]
+      congr 1; ext v; simp [SimpleGraph.mem_neighborFinset]
+    rw [hdeg_sum]
+    have hpair_sum : ∀ i ∈ Finset.range n,
+        ∑ u ∈ L i, ((L i).filter (B.Adj u)).card =
+        ∑ u : V, ∑ v : V, if u ∈ L i ∧ v ∈ L i ∧ B.Adj u v then 1 else 0 := by
+      intro i _
+      have hinner : ∀ u : V,
+          (if u ∈ L i then ((L i).filter (B.Adj u)).card else 0) =
+          ∑ v : V, if u ∈ L i ∧ v ∈ L i ∧ B.Adj u v then 1 else 0 := by
+        intro u
+        by_cases hu : u ∈ L i
+        · simp only [hu, ↓reduceIte, true_and]
+          rw [Finset.sum_boole, Nat.cast_id]
+          congr 1; ext v; simp [and_comm]
+        · simp [hu]
+      have hL_eq : L i = Finset.univ.filter (fun u : V => u ∈ L i) := by ext u; simp
+      nth_rw 1 [hL_eq]
+      rw [Finset.sum_filter]
+      exact Finset.sum_congr rfl fun u _ => hinner u
+    rw [Finset.sum_congr rfl hpair_sum]
+    rw [Finset.sum_comm (s := Finset.range n)]
+    refine Finset.sum_le_sum fun u _ => ?_
+    rw [Finset.sum_comm (s := Finset.range n)]
+    refine Finset.sum_le_sum fun v _ => ?_
+    by_cases huv : B.Adj u v
+    · simp only [huv, ↓reduceIte, and_true]
+      have hne := bipartite_bfs_layer_indep B c hbip hconn r u v huv
+      have h1 : bfsLayerDist B hconn r u ≤ bfsLayerDist B hconn r v + 1 :=
+        bfsLayerDist_le_add_of_adj B hconn (B.adj_symm huv)
+      have h2 : bfsLayerDist B hconn r v ≤ bfsLayerDist B hconn r u + 1 :=
+        bfsLayerDist_le_add_of_adj B hconn huv
+      let i0 := min (bfsLayerDist B hconn r u) (bfsLayerDist B hconn r v)
+      have hi0 : i0 ∈ Finset.range n := by
+        rw [Finset.mem_range]
+        exact lt_of_le_of_lt (min_le_left _ _) (hdist_lt u)
+      have hu0 : u ∈ L i0 := by
+        simp only [L, Finset.mem_filter, Finset.mem_univ, true_and, i0]
+        omega
+      have hv0 : v ∈ L i0 := by
+        simp only [L, Finset.mem_filter, Finset.mem_univ, true_and, i0]
+        omega
+      calc 1 = (if u ∈ L i0 ∧ v ∈ L i0 then 1 else 0) := by simp [hu0, hv0]
+        _ ≤ ∑ i ∈ Finset.range n, if u ∈ L i ∧ v ∈ L i then 1 else 0 :=
+            Finset.single_le_sum (f := fun i => if u ∈ L i ∧ v ∈ L i then 1 else 0)
+              (fun _ _ => Nat.zero_le _) hi0
+    · simp [huv]
+  by_contra hall
+  push Not at hall
+  have hle : ∑ i ∈ Finset.range n, ∑ u ∈ L i, ((L i).filter (B.Adj u)).card ≤
+      ∑ i ∈ Finset.range n, d * (L i).card := by
+    refine Finset.sum_le_sum fun i hi => Nat.not_lt.mp (hall i (Finset.mem_range.mp hi))
+  rw [← Finset.mul_sum] at hle
+  have hle2 : d * ∑ i ∈ Finset.range n, (L i).card ≤ d * (2 * n) :=
+    Nat.mul_le_mul_left d hsum_card
+  have h2dn : d * (2 * n) = 2 * d * Fintype.card V := by ring
+  omega
+
+/-- **Universal Average-Degree Bound for Frontier Graphs (`avg_degree_lt_six_of_min_deg_edge_eq_three`):**
+In ANY finite nonempty graph `H` where every edge `(u, v)` satisfies `min (H.degree u) (H.degree v) = 3`
+(in particular every graph in `Erdos64OpenFrontier`), the vertices of degree `> 3` form an independent set,
+so `2 * |E(H)| < 6 * |V(H)|` unconditionally for ALL `|V(H)|` and ALL girths! -/
+theorem avg_degree_lt_six_of_min_deg_edge_eq_three {V : Type*} [Fintype V] [DecidableEq V]
+    (H : SimpleGraph V) [DecidableRel H.Adj] [Nonempty V]
+    (hedge3 : ∀ u v : V, H.Adj u v → min (H.degree u) (H.degree v) = 3) :
+    2 * H.edgeFinset.card < 6 * Fintype.card V := by
+  let A := Finset.univ.filter (fun v : V => H.degree v = 3)
+  let B := Finset.univ.filter (fun v : V => H.degree v ≠ 3)
+  have hsplit : ∑ v : V, H.degree v = ∑ v ∈ A, H.degree v + ∑ v ∈ B, H.degree v := by
+    have hdisj : Disjoint A B := by
+      rw [Finset.disjoint_filter]; intro v _ h1 h2; exact h2 h1
+    have hunion : A ∪ B = Finset.univ := by
+      ext v; simp [A, B, em]
+    rw [← Finset.sum_union hdisj, hunion]
+  have hsumA : ∑ v ∈ A, H.degree v = 3 * A.card := by
+    have : ∑ v ∈ A, H.degree v = ∑ _v ∈ A, 3 :=
+      Finset.sum_congr rfl fun v hv => (Finset.mem_filter.mp hv).2
+    rw [this, Finset.sum_const, smul_eq_mul, mul_comm]
+  have hBindep : ∀ u ∈ B, ∀ v ∈ B, ¬ H.Adj u v := by
+    intro u hu v hv huv
+    have hmin := hedge3 u v huv
+    have hu' : H.degree u ≠ 3 := (Finset.mem_filter.mp hu).2
+    have hv' : H.degree v ≠ 3 := (Finset.mem_filter.mp hv).2
+    rcases min_choice (H.degree u) (H.degree v) with h1 | h2
+    · exact hu' (h1.symm.trans hmin)
+    · exact hv' (h2.symm.trans hmin)
+  have hsumB_le : ∑ v ∈ B, H.degree v ≤ ∑ u ∈ A, H.degree u := by
+    have hB_eq : ∑ v ∈ B, H.degree v = ∑ v ∈ B, ∑ u ∈ A, if H.Adj v u then 1 else 0 := by
+      refine Finset.sum_congr rfl fun v hv => ?_
+      rw [Finset.sum_boole, Nat.cast_id, ← SimpleGraph.card_neighborFinset_eq_degree]
+      congr 1; ext u
+      simp only [SimpleGraph.mem_neighborFinset, Finset.mem_filter, Finset.mem_univ, true_and, A]
+      constructor
+      · intro hvu
+        refine ⟨?_, hvu⟩
+        by_contra hu3
+        exact hBindep v hv u (Finset.mem_filter.mpr ⟨Finset.mem_univ u, hu3⟩) hvu
+      · exact fun h => h.2
+    rw [hB_eq, Finset.sum_comm]
+    refine Finset.sum_le_sum fun u _ => ?_
+    rw [Finset.sum_boole, Nat.cast_id, ← SimpleGraph.card_neighborFinset_eq_degree]
+    refine Finset.card_le_card fun v hv => ?_
+    simp only [Finset.mem_filter] at hv
+    simp [SimpleGraph.mem_neighborFinset, H.adj_symm hv.2]
+  rw [← H.sum_degrees_eq_twice_card_edges, hsplit]
+  by_cases hBempty : B = ∅
+  · rw [hBempty, Finset.sum_empty, add_zero, hsumA]
+    have hAle : A.card ≤ Fintype.card V := Finset.card_le_univ A
+    have hpos : 0 < Fintype.card V := Fintype.card_pos
+    omega
+  · have hBpos : 0 < B.card := Finset.card_pos.mpr (Finset.nonempty_iff_ne_empty.mpr hBempty)
+    have hcard_sum : A.card + B.card = Fintype.card V := by
+      have hdisj : Disjoint A B := by
+        rw [Finset.disjoint_filter]; intro v _ h1 h2; exact h2 h1
+      have hunion : A ∪ B = Finset.univ := by
+        ext v; simp [A, B, em]
+      rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ]
+    omega
+
+/-- Monotonicity of `HasCycleOfLength` under subgraph inclusion `H ≤ G`. -/
+theorem hasCycleOfLength_of_le {V : Type*} {H G : SimpleGraph V} (hle : H ≤ G) {L : ℕ}
+    (hc : HasCycleOfLength H L) : HasCycleOfLength G L := by
+  obtain ⟨v, p, hp, hlen⟩ := hc
+  exact ⟨v, p.mapLe hle, hp.map (f := SimpleGraph.Hom.ofLE hle) (fun _ _ h => h), by simpa using hlen⟩
+
+lemma bfsLayerDist_takeUntil_dropUntil {V : Type*} [DecidableEq V]
+    (B : SimpleGraph V) (hconn : B.Connected) {r u x : V}
+    (p : B.Walk r u) (hp : p.length = bfsLayerDist B hconn r u) (hx : x ∈ p.support) :
+    (p.takeUntil x hx).length = bfsLayerDist B hconn r x ∧
+    (p.dropUntil x hx).length = bfsLayerDist B hconn r u - bfsLayerDist B hconn r x := by
+  have hspec := SimpleGraph.Walk.take_spec p hx
+  have hsum : (p.takeUntil x hx).length + (p.dropUntil x hx).length = p.length := by
+    rw [← SimpleGraph.Walk.length_append, hspec]
+  have h1 : bfsLayerDist B hconn r x ≤ (p.takeUntil x hx).length :=
+    bfsLayerDist_le_length B hconn (p.takeUntil x hx)
+  obtain ⟨q, hq⟩ := exists_walk_length_eq_bfsLayerDist B hconn r x
+  have h2 : bfsLayerDist B hconn r u ≤ bfsLayerDist B hconn r x + (p.dropUntil x hx).length := by
+    have := bfsLayerDist_le_length B hconn (q.append (p.dropUntil x hx))
+    rw [SimpleGraph.Walk.length_append, hq] at this
+    exact this
+  omega
+
+lemma bfsLayerDist_strict_on_dropUntil {V : Type*} [DecidableEq V]
+    (B : SimpleGraph V) (hconn : B.Connected) {r u w x : V}
+    (p : B.Walk r u) (hp : p.length = bfsLayerDist B hconn r u)
+    (hw : w ∈ p.support) (hx : x ∈ (p.dropUntil w hw).support) :
+    (x ≠ w → bfsLayerDist B hconn r w < bfsLayerDist B hconn r x) ∧
+    (x ≠ u → bfsLayerDist B hconn r x < bfsLayerDist B hconn r u) := by
+  have hdw := bfsLayerDist_takeUntil_dropUntil B hconn p hp hw
+  have hdw_le : bfsLayerDist B hconn r w ≤ bfsLayerDist B hconn r u := by
+    have hspec := SimpleGraph.Walk.take_spec p hw
+    have hsum : (p.takeUntil w hw).length + (p.dropUntil w hw).length = p.length := by
+      rw [← SimpleGraph.Walk.length_append, hspec]
+    omega
+  let q := p.dropUntil w hw
+  have hq_len : q.length = bfsLayerDist B hconn r u - bfsLayerDist B hconn r w := hdw.2
+  have hq_spec := SimpleGraph.Walk.take_spec q hx
+  have hq_sum : (q.takeUntil x hx).length + (q.dropUntil x hx).length = q.length := by
+    rw [← SimpleGraph.Walk.length_append, hq_spec]
+  have h1 : bfsLayerDist B hconn r x ≤ bfsLayerDist B hconn r w + (q.takeUntil x hx).length := by
+    have := bfsLayerDist_le_length B hconn ((p.takeUntil w hw).append (q.takeUntil x hx))
+    rw [SimpleGraph.Walk.length_append, hdw.1] at this
+    exact this
+  obtain ⟨rx, hrx⟩ := exists_walk_length_eq_bfsLayerDist B hconn r x
+  have h2 : bfsLayerDist B hconn r u ≤ bfsLayerDist B hconn r x + (q.dropUntil x hx).length := by
+    have := bfsLayerDist_le_length B hconn (rx.append (q.dropUntil x hx))
+    rw [SimpleGraph.Walk.length_append, hrx] at this
+    exact this
+  have hlen_ne : ∀ {a b : V} (w' : B.Walk a b), a ≠ b → 1 ≤ w'.length := by
+    intro a b w' hab
+    cases w' with
+    | nil => exact absurd rfl hab
+    | cons _ _ => simp
+  constructor
+  · intro hxw
+    have hpos : 1 ≤ (q.takeUntil x hx).length := hlen_ne (q.takeUntil x hx) hxw.symm
+    omega
+  · intro hxu
+    have hpos : 1 ≤ (q.dropUntil x hx).length := hlen_ne (q.dropUntil x hx) hxu
+    omega
+
+lemma isSimplePath_of_walk_isPath {V : Type*} {B : SimpleGraph V} {u v : V}
+    (p : B.Walk u v) (hp : p.IsPath) (huv : u ≠ v) :
+    ∃ m : List V, p.support = u :: m ++ [v] ∧ IsSimplePath B (u :: m ++ [v]) ∧ m.length + 1 = p.length := by
+  have hlen_sup : p.support.length = p.length + 1 := SimpleGraph.Walk.length_support p
+  have hpos : 1 ≤ p.length := by
+    cases p with
+    | nil => exact absurd rfl huv
+    | cons _ _ => simp
+  have hne : p.support ≠ [] := SimpleGraph.Walk.support_ne_nil p
+  have hhead : p.support.head hne = u := SimpleGraph.Walk.head_support p
+  have hlast : p.support.getLast hne = v := SimpleGraph.Walk.getLast_support p
+  -- Split p.support = u :: rest, then rest = m ++ [v]
+  cases hsup : p.support with
+  | nil => exact absurd hsup hne
+  | cons a rest =>
+    have ha : a = u := by simpa [hsup] using hhead
+    rw [ha] at hsup
+    have hlen_rest : rest.length = p.length := by
+      rw [hsup] at hlen_sup
+      simp only [List.length_cons] at hlen_sup
+      omega
+    have hrest_ne : rest ≠ [] := by
+      intro h; rw [h] at hlen_rest; simp at hlen_rest; omega
+    have hrest_last : rest.getLast hrest_ne = v := by
+      simpa [hsup, List.getLast_cons hrest_ne] using hlast
+    have hdecomp : rest.dropLast ++ [v] = rest := by
+      rw [← hrest_last]; exact List.dropLast_append_getLast hrest_ne
+    refine ⟨rest.dropLast, ?_, ?_, ?_⟩
+    · simp only [List.cons_append, hdecomp, ha]
+    · have hsup' : u :: rest.dropLast ++ [v] = p.support := by
+        rw [hsup]; simp only [List.cons_append, hdecomp]
+      rw [hsup']
+      exact ⟨hne, hp.support_nodup, SimpleGraph.Walk.isChain_adj_support p⟩
+    · rw [List.length_dropLast, hlen_rest]; omega
+
+/-- **BFS Layer-Pair / Tail Path-to-Cycle Lifting Theorem (`bfs_layer_pair_path_lifts_to_cycle`,
+Zero `sorry`s, Zero Custom Axioms, Zero `native_decide`):**
+Let `B` be a connected graph with root `r`, layer `i`, and two distinct vertices `u ≠ v` at depth `i`,
+with fixed shortest walks `pu : B.Walk r u` and `pv : B.Walk r v` of length `i`.
+Let `w ∈ pu.support ∩ pv.support` maximize `bfsLayerDist B hconn r w` (the BFS-tree LCA of `u, v`),
+with depth `d_w = bfsLayerDist B hconn r w < i`.
+Then EVERY simple path `p : B.Walk u v` staying in layers `≥ i` (`∀ x ∈ p.support, i ≤ bfsLayerDist B hconn r x`)
+of length `ℓ ≥ 1` lifts via the BFS tree paths `w → u` and `w → v` to a simple cycle of exact length
+`p.length + 2 * (i - d_w)` in `B`! -/
+theorem bfs_layer_pair_path_lifts_to_cycle {V : Type*} [Fintype V] [DecidableEq V]
+    (B : SimpleGraph V) (hconn : B.Connected) (r u v : V) {i : ℕ}
+    (hu : bfsLayerDist B hconn r u = i) (hv : bfsLayerDist B hconn r v = i) (huv : u ≠ v)
+    (pu : B.Walk r u) (hpu_len : pu.length = i) (hpu_path : pu.IsPath)
+    (pv : B.Walk r v) (hpv_len : pv.length = i) (hpv_path : pv.IsPath) :
+    ∃ (d_w : ℕ), d_w < i ∧
+      ∀ (p : B.Walk u v), p.IsPath →
+        (∀ x ∈ p.support, i ≤ bfsLayerDist B hconn r x) →
+        HasCycleOfLength B (p.length + 2 * (i - d_w)) := by
+  classical
+  let common : Finset V := pu.support.toFinset ∩ pv.support.toFinset
+  have hr_mem : r ∈ common := by
+    simp only [common, Finset.mem_inter, List.mem_toFinset]
+    exact ⟨SimpleGraph.Walk.start_mem_support pu, SimpleGraph.Walk.start_mem_support pv⟩
+  obtain ⟨w, hw_mem, hw_max⟩ := Finset.exists_max_image common (bfsLayerDist B hconn r) ⟨r, hr_mem⟩
+  have hw_u : w ∈ pu.support := List.mem_toFinset.mp (Finset.mem_inter.mp hw_mem).1
+  have hw_v : w ∈ pv.support := List.mem_toFinset.mp (Finset.mem_inter.mp hw_mem).2
+  let d_w := bfsLayerDist B hconn r w
+  have hwu : w ≠ u := by
+    intro h; subst h
+    have hv_strict := bfsLayerDist_strict_on_dropUntil B hconn pv (hpv_len.trans hv.symm)
+      (SimpleGraph.Walk.start_mem_support pv) (by simpa using hw_v)
+    have hlt := hv_strict.2 huv
+    omega
+  have hwv : w ≠ v := by
+    intro h; subst h
+    have hu_strict := bfsLayerDist_strict_on_dropUntil B hconn pu (hpu_len.trans hu.symm)
+      (SimpleGraph.Walk.start_mem_support pu) (by simpa using hw_u)
+    have hlt := hu_strict.2 huv.symm
+    omega
+  have hdw_lt : d_w < i := by
+    have hu_strict := bfsLayerDist_strict_on_dropUntil B hconn pu (hpu_len.trans hu.symm)
+      (SimpleGraph.Walk.start_mem_support pu) (by simpa using hw_u)
+    have hlt := hu_strict.2 hwu
+    omega
+  let pu₂ : B.Walk w u := pu.dropUntil w hw_u
+  let pv₂ : B.Walk w v := pv.dropUntil w hw_v
+  have hpu₂_len : pu₂.length = i - d_w := by
+    have := (bfsLayerDist_takeUntil_dropUntil B hconn pu (hpu_len.trans hu.symm) hw_u).2
+    simpa [pu₂, hu, d_w] using this
+  have hpv₂_len : pv₂.length = i - d_w := by
+    have := (bfsLayerDist_takeUntil_dropUntil B hconn pv (hpv_len.trans hv.symm) hw_v).2
+    simpa [pv₂, hv, d_w] using this
+  have hpu₂_path : pu₂.IsPath := hpu_path.dropUntil hw_u
+  have hpv₂_path : pv₂.IsPath := hpv_path.dropUntil hw_v
+  -- Combine pu₂.reverse : u → w and pv₂ : w → v into a simple path q : u → v!
+  have hdisj_branches : ∀ x ∈ pu₂.support, x ∈ pv₂.support → x = w := by
+    intro x hxu hxv
+    by_contra hxw
+    have hstrict := (bfsLayerDist_strict_on_dropUntil B hconn pu (hpu_len.trans hu.symm) hw_u hxu).1 hxw
+    have hx_common : x ∈ common := by
+      simp only [common, Finset.mem_inter, List.mem_toFinset]
+      exact ⟨SimpleGraph.Walk.support_dropUntil_subset_support pu hw_u hxu,
+             SimpleGraph.Walk.support_dropUntil_subset_support pv hw_v hxv⟩
+    have hle := hw_max x hx_common
+    omega
+  let q : B.Walk u v := pu₂.reverse.append pv₂
+  have hq_len : q.length = 2 * (i - d_w) := by
+    simp only [q, SimpleGraph.Walk.length_append, SimpleGraph.Walk.length_reverse, hpu₂_len, hpv₂_len]
+    omega
+  have hq_path : q.IsPath := by
+    rw [SimpleGraph.Walk.isPath_def]
+    have hsup : q.support = pu₂.reverse.support ++ pv₂.support.tail :=
+      SimpleGraph.Walk.support_append pu₂.reverse pv₂
+    rw [hsup, List.nodup_append]
+    refine ⟨hpu₂_path.reverse.support_nodup, hpv₂_path.support_nodup.tail, ?_⟩
+    intro x hxu y hyv hxe
+    subst hxe
+    have hxu' : x ∈ pu₂.support := by simpa [SimpleGraph.Walk.support_reverse] using hxu
+    have hxv' : x ∈ pv₂.support := List.mem_of_mem_tail hyv
+    have hxw : x = w := hdisj_branches x hxu' hxv'
+    have hhead_v : pv₂.support = w :: pv₂.support.tail := by
+      cases h : pv₂.support with
+      | nil => exact absurd h (SimpleGraph.Walk.support_ne_nil pv₂)
+      | cons a tl =>
+        have ha : a = w := by
+          have := SimpleGraph.Walk.head_support pv₂
+          simpa [h] using this
+        subst ha; rfl
+    have hnd := hpv₂_path.support_nodup
+    rw [hhead_v, List.nodup_cons] at hnd
+    exact hnd.1 (hxw ▸ hyv)
+  obtain ⟨m₂, hm₂_sup, hm₂_sp, hm₂_len⟩ := isSimplePath_of_walk_isPath q hq_path huv
+  have hm₂_lt : ∀ x ∈ m₂, bfsLayerDist B hconn r x < i := by
+    intro x hxm
+    have hx_ne_u : x ≠ u := by
+      intro h; subst h
+      have hnd := hm₂_sp.2.1
+      simp only [List.cons_append, List.nodup_cons] at hnd
+      exact hnd.1 (List.mem_append_left [v] hxm)
+    have hx_ne_v : x ≠ v := by
+      intro h; subst h
+      have hnd := hm₂_sp.2.1
+      simp only [List.cons_append, List.nodup_cons, List.nodup_append] at hnd
+      exact hnd.2.2.2 x hxm x (List.mem_singleton_self x) rfl
+    have hx_q : x ∈ q.support := by
+      rw [hm₂_sup]; exact List.mem_cons_of_mem u (List.mem_append_left [v] hxm)
+    have hsup : q.support = pu₂.reverse.support ++ pv₂.support.tail :=
+      SimpleGraph.Walk.support_append pu₂.reverse pv₂
+    rw [hsup, List.mem_append] at hx_q
+    rcases hx_q with hxu | hxv
+    · have hxu' : x ∈ pu₂.support := by simpa [SimpleGraph.Walk.support_reverse] using hxu
+      have hlt := (bfsLayerDist_strict_on_dropUntil B hconn pu (hpu_len.trans hu.symm) hw_u hxu').2 hx_ne_u
+      omega
+    · have hxv' : x ∈ pv₂.support := List.mem_of_mem_tail hxv
+      have hlt := (bfsLayerDist_strict_on_dropUntil B hconn pv (hpv_len.trans hv.symm) hw_v hxv').2 hx_ne_v
+      omega
+  have hm₂_ne : m₂ ≠ [] := by
+    intro h; rw [h] at hm₂_len; simp at hm₂_len; omega
+  refine ⟨d_w, hdw_lt, fun p hp_path hp_ge => ?_⟩
+  obtain ⟨m₁, hm₁_sup, hm₁_sp, hm₁_len⟩ := isSimplePath_of_walk_isPath p hp_path huv
+  have hdisj : ∀ x ∈ m₁, x ∉ m₂ := by
+    intro x hxm₁ hxm₂
+    have hx_p : x ∈ p.support := by
+      rw [hm₁_sup]; exact List.mem_cons_of_mem u (List.mem_append_left [v] hxm₁)
+    have hge := hp_ge x hx_p
+    have hlt := hm₂_lt x hxm₂
+    omega
+  have hcyc := hasCycleOfLength_of_two_internally_disjoint_paths hm₁_sp hm₂_sp hdisj (Or.inr hm₂_ne)
+  have hlen_eq : m₁.length + m₂.length + 2 = p.length + 2 * (i - d_w) := by omega
+  rwa [hlen_eq] at hcyc
+
+/-- **Universal BFS-Layer Even-Path-Interval Power-of-Two Cycle Theorem
+(`erdos64_of_bfs_layer_even_path_interval`, Zero `sorry`s, Zero Custom Axioms, Zero `native_decide`):**
+Whenever a finite graph `G` has a connected subgraph `B ≤ G` with root `r`, layer `i`, and two
+distinct vertices `u ≠ v` at depth `i` (with shortest walks `pu, pv` of length `i`), if there exists
+`a ≥ 1` such that for every even `ℓ` with `2 * a ≤ ℓ ≤ 4 * a + 2 * i`, `u` and `v` are joined by a
+simple path in `B` staying in layers `≥ i`, then `G` unconditionally contains a power-of-two cycle! -/
+theorem erdos64_of_bfs_layer_even_path_interval {V : Type*} [Fintype V] [DecidableEq V]
+    (G B : SimpleGraph V) (hle : B ≤ G) (hconn : B.Connected) (r u v : V) {i a : ℕ}
+    (ha : 1 ≤ a)
+    (hu : bfsLayerDist B hconn r u = i) (hv : bfsLayerDist B hconn r v = i) (huv : u ≠ v)
+    (hpaths : ∀ ℓ : ℕ, 2 * a ≤ ℓ → ℓ ≤ 4 * a + 2 * i → Even ℓ →
+      ∃ p : B.Walk u v, p.IsPath ∧ p.length = ℓ ∧ ∀ x ∈ p.support, i ≤ bfsLayerDist B hconn r x) :
+    HasPowerOfTwoCycle G := by
+  obtain ⟨pu0, hpu0⟩ := exists_walk_length_eq_bfsLayerDist B hconn r u
+  obtain ⟨pv0, hpv0⟩ := exists_walk_length_eq_bfsLayerDist B hconn r v
+  let pu := pu0.bypass
+  let pv := pv0.bypass
+  have hpu_len : pu.length = i := by
+    have h1 := bfsLayerDist_le_length B hconn pu
+    have h2 : pu.length ≤ pu0.length := SimpleGraph.Walk.length_bypass_le_length pu0
+    omega
+  have hpv_len : pv.length = i := by
+    have h1 := bfsLayerDist_le_length B hconn pv
+    have h2 : pv.length ≤ pv0.length := SimpleGraph.Walk.length_bypass_le_length pv0
+    omega
+  obtain ⟨d_w, hdw_lt, hlift⟩ :=
+    bfs_layer_pair_path_lifts_to_cycle B hconn r u v hu hv huv pu hpu_len pu0.bypass_isPath
+      pv hpv_len pv0.bypass_isPath
+  let M := 2 * a + 2 * (i - d_w)
+  refine hasPowerOfTwoCycle_of_even_cycle_interval (G := G) (a := M) (by omega) ?_
+  intro m hm_lo hm_hi hm_even
+  let ℓ := m - 2 * (i - d_w)
+  have hℓ_lo : 2 * a ≤ ℓ := by omega
+  have hℓ_hi : ℓ ≤ 4 * a + 2 * i := by omega
+  have hℓ_even : Even ℓ := by
+    rcases hm_even with ⟨k, hk⟩
+    refine ⟨k - (i - d_w), ?_⟩
+    omega
+  obtain ⟨p, hp_path, hp_len, hp_ge⟩ := hpaths ℓ hℓ_lo hℓ_hi hℓ_even
+  have hcycB := hlift p hp_path hp_ge
+  have hlen_m : p.length + 2 * (i - d_w) = m := by omega
+  rw [hlen_m] at hcycB
+  exact hasCycleOfLength_of_le hle hcycB
+
+/-- **Direct Non-Bipartite Tail-Layer Power-of-Two Cycle Theorem
+(`erdos64_of_tail_layer_even_path_interval`, Zero `sorry`s, Zero Custom Axioms, Zero `native_decide`):**
+In **any** connected finite graph `G` (no bipartiteness or regularity assumption!), if there exist
+a root `r`, a BFS depth `i`, two distinct vertices `u ≠ v` at depth `i`, and `a ≥ 1` such that for
+every even `ℓ` with `2 * a ≤ ℓ ≤ 4 * a + 2 * i`, `u` and `v` are joined by a simple path in `G`
+staying in BFS layers `≥ i`, then `G` unconditionally contains a power-of-two cycle! -/
+theorem erdos64_of_tail_layer_even_path_interval {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) (hconn : G.Connected) (r u v : V) {i a : ℕ}
+    (ha : 1 ≤ a)
+    (hu : bfsLayerDist G hconn r u = i) (hv : bfsLayerDist G hconn r v = i) (huv : u ≠ v)
+    (hpaths : ∀ ℓ : ℕ, 2 * a ≤ ℓ → ℓ ≤ 4 * a + 2 * i → Even ℓ →
+      ∃ p : G.Walk u v, p.IsPath ∧ p.length = ℓ ∧ ∀ x ∈ p.support, i ≤ bfsLayerDist G hconn r x) :
+    HasPowerOfTwoCycle G :=
+  erdos64_of_bfs_layer_even_path_interval G G (le_refl G) hconn r u v ha hu hv huv hpaths
+
+/-- Helper: appending two paths `p : G.Walk u w` and `q : G.Walk w v` whose supports meet only at `w`
+yields a simple path `p.append q`. -/
+lemma isPath_append_of_disj {V : Type*} {G : SimpleGraph V} {u w v : V}
+    (p : G.Walk u w) (q : G.Walk w v) (hp : p.IsPath) (hq : q.IsPath)
+    (hdisj : ∀ x ∈ p.support, x ∈ q.support → x = w) :
+    (p.append q).IsPath := by
+  rw [SimpleGraph.Walk.isPath_def, SimpleGraph.Walk.support_append, List.nodup_append]
+  refine ⟨hp.support_nodup, hq.support_nodup.tail, ?_⟩
+  intro x hxp y hyq hxy
+  subst hxy
+  have hxw : x = w := hdisj x hxp (List.mem_of_mem_tail hyq)
+  have hhead : q.support = w :: q.support.tail := by
+    cases h : q.support with
+    | nil => exact absurd h (SimpleGraph.Walk.support_ne_nil q)
+    | cons a tl =>
+      have ha : a = w := by simpa [h] using SimpleGraph.Walk.head_support q
+      subst ha; rfl
+  have hnd := hq.support_nodup
+  rw [hhead, List.nodup_cons] at hnd
+  exact hnd.1 (hxw ▸ hyq)
+
+/-- **Independent `+2`-Detour Chain (`DetourChain G P S u v m ℓ₀`):**
+A simple base path from `u` to `v` of length `ℓ₀` staying inside `{x | P x}` with vertex carrier `S`,
+equipped with `m` pairwise vertex-disjoint local `+2`-detours (each segment offers a base path
+`p₀ : u → w` and a `+2`-longer detour `p₁ : u → w`, both staying in `P` and meeting the remainder's
+carrier `S` only at `w`). -/
+inductive DetourChain {V : Type*} (G : SimpleGraph V) (P : V → Prop) :
+    Set V → V → V → ℕ → ℕ → Type _
+  | base {u v : V} (p : G.Walk u v) (hp : p.IsPath) (hP : ∀ x ∈ p.support, P x) :
+      DetourChain G P {x | x ∈ p.support} u v 0 p.length
+  | cons {u w v : V} {S : Set V} {m ℓ₀ : ℕ}
+      (p₀ p₁ : G.Walk u w) (hp₀ : p₀.IsPath) (hp₁ : p₁.IsPath)
+      (hlen : p₁.length = p₀.length + 2)
+      (hP₀ : ∀ x ∈ p₀.support, P x) (hP₁ : ∀ x ∈ p₁.support, P x)
+      (rest : DetourChain G P S w v m ℓ₀)
+      (hdisj₀ : ∀ x ∈ p₀.support, x ∈ S → x = w)
+      (hdisj₁ : ∀ x ∈ p₁.support, x ∈ S → x = w) :
+      DetourChain G P ({x | x ∈ p₀.support ∨ x ∈ p₁.support} ∪ S) u v (m + 1) (p₀.length + ℓ₀)
+
+/-- **Independent `+2`-Detour Path-Interval Generator (`even_path_interval_of_disjoint_plus2_detours`,
+Zero `sorry`s, Zero Custom Axioms):**
+Every `DetourChain G P S u v m ℓ₀` produces, for every `j ≤ m`, a simple path `p : G.Walk u v` of
+exact length `ℓ₀ + 2 * j` staying inside `{x | P x}` (and within the carrier `S`). -/
+theorem even_path_interval_of_disjoint_plus2_detours {V : Type*} {G : SimpleGraph V} {P : V → Prop}
+    {S : Set V} {u v : V} {m ℓ₀ : ℕ} (C : DetourChain G P S u v m ℓ₀) :
+    ∀ j ≤ m, ∃ p : G.Walk u v, p.IsPath ∧ p.length = ℓ₀ + 2 * j ∧
+      (∀ x ∈ p.support, x ∈ S) ∧ (∀ x ∈ p.support, P x) := by
+  induction C with
+  | base p hp hP =>
+    intro j hj
+    have hj0 : j = 0 := by omega
+    subst hj0
+    exact ⟨p, hp, by omega, fun _ hx => hx, hP⟩
+  | @cons u w v S m ℓ₀ p₀ p₁ hp₀ hp₁ hlen hP₀ hP₁ rest hdisj₀ hdisj₁ ih =>
+    intro j hj
+    cases j with
+    | zero =>
+      obtain ⟨q, hq_path, hq_len, hq_vert, hq_P⟩ := ih 0 (Nat.zero_le m)
+      refine ⟨p₀.append q, isPath_append_of_disj p₀ q hp₀ hq_path (fun x hxp hxq => hdisj₀ x hxp (hq_vert x hxq)),
+        ?_, ?_, ?_⟩
+      · rw [SimpleGraph.Walk.length_append, hq_len]; omega
+      · intro x hx
+        rw [SimpleGraph.Walk.support_append, List.mem_append] at hx
+        rcases hx with hxp | hxq
+        · exact Or.inl (Or.inl hxp)
+        · exact Or.inr (hq_vert x (List.mem_of_mem_tail hxq))
+      · intro x hx
+        rw [SimpleGraph.Walk.support_append, List.mem_append] at hx
+        rcases hx with hxp | hxq
+        · exact hP₀ x hxp
+        · exact hq_P x (List.mem_of_mem_tail hxq)
+    | succ j' =>
+      obtain ⟨q, hq_path, hq_len, hq_vert, hq_P⟩ := ih j' (by omega)
+      refine ⟨p₁.append q, isPath_append_of_disj p₁ q hp₁ hq_path (fun x hxp hxq => hdisj₁ x hxp (hq_vert x hxq)),
+        ?_, ?_, ?_⟩
+      · rw [SimpleGraph.Walk.length_append, hlen, hq_len]; omega
+      · intro x hx
+        rw [SimpleGraph.Walk.support_append, List.mem_append] at hx
+        rcases hx with hxp | hxq
+        · exact Or.inl (Or.inr hxp)
+        · exact Or.inr (hq_vert x (List.mem_of_mem_tail hxq))
+      · intro x hx
+        rw [SimpleGraph.Walk.support_append, List.mem_append] at hx
+        rcases hx with hxp | hxq
+        · exact hP₁ x hxp
+        · exact hq_P x (List.mem_of_mem_tail hxq)
+
+/-- **Tail-Layer `+2`-Detour Chain Power-of-Two Cycle Theorem (`erdos64_of_tail_layer_plus2_detours`,
+Zero `sorry`s, Zero Custom Axioms, Zero `native_decide`):**
+In ANY connected finite graph `G` (no bipartiteness or regularity assumption), if two distinct
+vertices `u ≠ v` at BFS depth `i` from a root `r` are joined by a `DetourChain` of even base
+length `2 * a` (`a ≥ 1`) with `m ≥ a + i` pairwise vertex-disjoint `+2`-detours staying in BFS
+layers `≥ i`, then `G` unconditionally contains a power-of-two cycle! -/
+theorem erdos64_of_tail_layer_plus2_detours {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) (hconn : G.Connected) (r u v : V) {S : Set V} {i a m : ℕ}
+    (ha : 1 ≤ a) (hm : a + i ≤ m)
+    (hu : bfsLayerDist G hconn r u = i) (hv : bfsLayerDist G hconn r v = i) (huv : u ≠ v)
+    (C : DetourChain G (fun x => i ≤ bfsLayerDist G hconn r x) S u v m (2 * a)) :
+    HasPowerOfTwoCycle G := by
+  refine erdos64_of_tail_layer_even_path_interval G hconn r u v ha hu hv huv ?_
+  intro ℓ hlo hhi heven
+  rcases heven with ⟨k, hk⟩
+  have hj_le : k - a ≤ m := by omega
+  obtain ⟨p, hp_path, hp_len, _, hp_P⟩ :=
+    even_path_interval_of_disjoint_plus2_detours C (k - a) hj_le
+  exact ⟨p, hp_path, by omega, hp_P⟩
+
+/-- **Generalized `+s`-Detour Chain (`StepDetourChain G P S u v m s ℓ₀`):**
+A simple base path from `u` to `v` of length `ℓ₀` staying inside `{x | P x}` with vertex carrier `S`,
+equipped with `m` pairwise vertex-disjoint local `+s`-detours. -/
+inductive StepDetourChain {V : Type*} (G : SimpleGraph V) (P : V → Prop) :
+    Set V → V → V → ℕ → ℕ → ℕ → Type _
+  | base {u v : V} (s : ℕ) (p : G.Walk u v) (hp : p.IsPath) (hP : ∀ x ∈ p.support, P x) :
+      StepDetourChain G P {x | x ∈ p.support} u v 0 s p.length
+  | cons {u w v : V} {S : Set V} {m s ℓ₀ : ℕ}
+      (p₀ p₁ : G.Walk u w) (hp₀ : p₀.IsPath) (hp₁ : p₁.IsPath)
+      (hlen : p₁.length = p₀.length + s)
+      (hP₀ : ∀ x ∈ p₀.support, P x) (hP₁ : ∀ x ∈ p₁.support, P x)
+      (rest : StepDetourChain G P S w v m s ℓ₀)
+      (hdisj₀ : ∀ x ∈ p₀.support, x ∈ S → x = w)
+      (hdisj₁ : ∀ x ∈ p₁.support, x ∈ S → x = w) :
+      StepDetourChain G P ({x | x ∈ p₀.support ∨ x ∈ p₁.support} ∪ S) u v (m + 1) s (p₀.length + ℓ₀)
+
+/-- **Generalized `+s`-Detour Path-Interval Generator (`step_path_interval_of_disjoint_detours`,
+Zero `sorry`s, Zero Custom Axioms):**
+Every `StepDetourChain G P S u v m s ℓ₀` produces, for every `j ≤ m`, a simple path `p : G.Walk u v`
+of exact length `ℓ₀ + j * s` staying inside `{x | P x}` and within the carrier `S`. -/
+theorem step_path_interval_of_disjoint_detours {V : Type*} {G : SimpleGraph V} {P : V → Prop}
+    {S : Set V} {u v : V} {m s ℓ₀ : ℕ} (C : StepDetourChain G P S u v m s ℓ₀) :
+    ∀ j ≤ m, ∃ p : G.Walk u v, p.IsPath ∧ p.length = ℓ₀ + j * s ∧
+      (∀ x ∈ p.support, x ∈ S) ∧ (∀ x ∈ p.support, P x) := by
+  induction C with
+  | base s p hp hP =>
+    intro j hj
+    have hj0 : j = 0 := by omega
+    subst hj0
+    exact ⟨p, hp, by simp, fun _ hx => hx, hP⟩
+  | @cons u w v S m s ℓ₀ p₀ p₁ hp₀ hp₁ hlen hP₀ hP₁ rest hdisj₀ hdisj₁ ih =>
+    intro j hj
+    cases j with
+    | zero =>
+      obtain ⟨q, hq_path, hq_len, hq_vert, hq_P⟩ := ih 0 (Nat.zero_le m)
+      refine ⟨p₀.append q, isPath_append_of_disj p₀ q hp₀ hq_path (fun x hxp hxq => hdisj₀ x hxp (hq_vert x hxq)),
+        ?_, ?_, ?_⟩
+      · rw [SimpleGraph.Walk.length_append, hq_len]; simp
+      · intro x hx
+        rw [SimpleGraph.Walk.support_append, List.mem_append] at hx
+        rcases hx with hxp | hxq
+        · exact Or.inl (Or.inl hxp)
+        · exact Or.inr (hq_vert x (List.mem_of_mem_tail hxq))
+      · intro x hx
+        rw [SimpleGraph.Walk.support_append, List.mem_append] at hx
+        rcases hx with hxp | hxq
+        · exact hP₀ x hxp
+        · exact hq_P x (List.mem_of_mem_tail hxq)
+    | succ j' =>
+      obtain ⟨q, hq_path, hq_len, hq_vert, hq_P⟩ := ih j' (by omega)
+      refine ⟨p₁.append q, isPath_append_of_disj p₁ q hp₁ hq_path (fun x hxp hxq => hdisj₁ x hxp (hq_vert x hxq)),
+        ?_, ?_, ?_⟩
+      · rw [SimpleGraph.Walk.length_append, hlen, hq_len]; ring
+      · intro x hx
+        rw [SimpleGraph.Walk.support_append, List.mem_append] at hx
+        rcases hx with hxp | hxq
+        · exact Or.inl (Or.inr hxp)
+        · exact Or.inr (hq_vert x (List.mem_of_mem_tail hxq))
+      · intro x hx
+        rw [SimpleGraph.Walk.support_append, List.mem_append] at hx
+        rcases hx with hxp | hxq
+        · exact hP₁ x hxp
+        · exact hq_P x (List.mem_of_mem_tail hxq)
+
+/-- **Tail-Layer `+4`-Detour Chain Power-of-Two Cycle Theorem (`erdos64_of_tail_layer_plus4_detours`,
+Zero `sorry`s, Zero Custom Axioms, Zero `native_decide`):**
+In ANY connected finite graph `G` whose lifted base cycle has length divisible by 4 (in particular
+any graph in the mod-4-only branch of the ear dichotomy where all cycles are `0 mod 4`), if distinct
+vertices `u ≠ v` at BFS depth `i` from root `r` admit a `StepDetourChain` with step `s = 4`, base
+length `ℓ₀`, and `m` pairwise vertex-disjoint `+4`-detours staying in BFS layers `≥ i` such that
+`ℓ₀ + 2 * i ≤ 4 * m`, then `G` unconditionally contains a power-of-two cycle! -/
+theorem erdos64_of_tail_layer_plus4_detours {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) (hconn : G.Connected) (r u v : V) {S : Set V} {i m ℓ₀ : ℕ}
+    (hm : ℓ₀ + 2 * i ≤ 4 * m)
+    (hu : bfsLayerDist G hconn r u = i) (hv : bfsLayerDist G hconn r v = i) (huv : u ≠ v)
+    (hdiv4 : ∀ L : ℕ, HasCycleOfLength G L → 4 ∣ L)
+    (C : StepDetourChain G (fun x => i ≤ bfsLayerDist G hconn r x) S u v m 4 ℓ₀) :
+    HasPowerOfTwoCycle G := by
+  obtain ⟨pu0, hpu0⟩ := exists_walk_length_eq_bfsLayerDist G hconn r u
+  obtain ⟨pv0, hpv0⟩ := exists_walk_length_eq_bfsLayerDist G hconn r v
+  let pu := pu0.bypass
+  let pv := pv0.bypass
+  have hpu_len : pu.length = i := by
+    have h1 := bfsLayerDist_le_length G hconn pu
+    have h2 : pu.length ≤ pu0.length := SimpleGraph.Walk.length_bypass_le_length pu0
+    omega
+  have hpv_len : pv.length = i := by
+    have h1 := bfsLayerDist_le_length G hconn pv
+    have h2 : pv.length ≤ pv0.length := SimpleGraph.Walk.length_bypass_le_length pv0
+    omega
+  obtain ⟨d_w, hdw_lt, hlift⟩ :=
+    bfs_layer_pair_path_lifts_to_cycle G hconn r u v hu hv huv pu hpu_len pu0.bypass_isPath
+      pv hpv_len pv0.bypass_isPath
+  obtain ⟨p0, hp0_path, hp0_len, _, hp0_P⟩ := step_path_interval_of_disjoint_detours C 0 (Nat.zero_le m)
+  have hbase_cyc : HasCycleOfLength G (ℓ₀ + 2 * (i - d_w)) := by
+    have := hlift p0 hp0_path hp0_P
+    simpa [hp0_len] using this
+  have hL0_div4 : 4 ∣ (ℓ₀ + 2 * (i - d_w)) := hdiv4 _ hbase_cyc
+  let L₀ := ℓ₀ + 2 * (i - d_w)
+  refine hasPowerOfTwoCycle_of_mult4_cycle_interval (G := G) (a := L₀) (by omega) ?_
+  intro L hL_lo hL_hi hL_div4
+  rcases hL0_div4 with ⟨q0, hq0⟩
+  rcases hL_div4 with ⟨q, hq⟩
+  have hj_le : q - q0 ≤ m := by omega
+  obtain ⟨pj, hpj_path, hpj_len, _, hpj_P⟩ := step_path_interval_of_disjoint_detours C (q - q0) hj_le
+  have hcyc := hlift pj hpj_path hpj_P
+  have hlen_eq : pj.length + 2 * (i - d_w) = L := by omega
+  rwa [hlen_eq] at hcyc
+
+/-- **Three-Path `Θ`-Graph Cycle & `+2`/`+4`-Detour Generator (`theta_yields_plus2_or_plus4_detour`,
+Zero `sorry`s, Zero Custom Axioms):**
+Given three pairwise internally vertex-disjoint simple paths `p₁, p₂, p₃ : G.Walk x y` (`x ≠ y`)
+with lengths `p₁.length ≤ p₂.length ≤ p₃.length`:
+1. `G` contains cycles of all three pairwise sum lengths `p₁.length + p₂.length`,
+   `p₁.length + p₃.length`, and `p₂.length + p₃.length`.
+2. If any adjacent length gap is `2` or `4`, two of the paths directly form a `StepDetourChain`
+   segment of step `s ∈ {2, 4}`! -/
+theorem theta_yields_plus2_or_plus4_detour {V : Type*} {G : SimpleGraph V} {P : V → Prop}
+    {x y : V} (hxy : x ≠ y)
+    (p₁ p₂ p₃ : G.Walk x y) (hp₁ : p₁.IsPath) (hp₂ : p₂.IsPath) (hp₃ : p₃.IsPath)
+    (hP₁ : ∀ v ∈ p₁.support, P v) (hP₂ : ∀ v ∈ p₂.support, P v) (hP₃ : ∀ v ∈ p₃.support, P v)
+    (h12 : ∀ v ∈ p₁.support, v ∈ p₂.support → v = x ∨ v = y)
+    (h13 : ∀ v ∈ p₁.support, v ∈ p₃.support → v = x ∨ v = y)
+    (h23 : ∀ v ∈ p₂.support, v ∈ p₃.support → v = x ∨ v = y)
+    (hp2_len : 2 ≤ p₂.length)
+    (hle12 : p₁.length ≤ p₂.length) (hle23 : p₂.length ≤ p₃.length) :
+    (HasCycleOfLength G (p₁.length + p₂.length) ∧
+     HasCycleOfLength G (p₁.length + p₃.length) ∧
+     HasCycleOfLength G (p₂.length + p₃.length)) ∧
+    (((p₂.length - p₁.length = 2 ∨ p₂.length - p₁.length = 4) ∨
+      (p₃.length - p₂.length = 2 ∨ p₃.length - p₂.length = 4)) →
+      ∃ (s ℓ₀ : ℕ) (S : Set V), (s = 2 ∨ s = 4) ∧ Nonempty (StepDetourChain G P S x y 1 s ℓ₀)) := by
+  have hpair_cyc : ∀ (qa qb : G.Walk x y), qa.IsPath → qb.IsPath →
+      (∀ v ∈ qa.support, v ∈ qb.support → v = x ∨ v = y) →
+      2 ≤ qb.length →
+      HasCycleOfLength G (qa.length + qb.length) := by
+    intro qa qb hqa hqb hdisj hqb2
+    obtain ⟨ma, hma_sup, hma_sp, hma_len⟩ := isSimplePath_of_walk_isPath qa hqa hxy
+    obtain ⟨mb, hmb_sup, hmb_sp, hmb_len⟩ := isSimplePath_of_walk_isPath qb hqb hxy
+    have hdisj_m : ∀ v ∈ ma, v ∉ mb := by
+      intro v hva hvb
+      have hne_x : v ≠ x := by
+        intro h; subst h
+        have hnd := hma_sp.2.1
+        simp only [List.cons_append, List.nodup_cons] at hnd
+        exact hnd.1 (List.mem_append_left [y] hva)
+      have hne_y : v ≠ y := by
+        intro h; subst h
+        have hnd := hma_sp.2.1
+        simp only [List.cons_append, List.nodup_cons, List.nodup_append] at hnd
+        exact hnd.2.2.2 v hva v (List.mem_singleton_self v) rfl
+      have hv1 : v ∈ qa.support := by
+        rw [hma_sup]; exact List.mem_cons_of_mem x (List.mem_append_left [y] hva)
+      have hv2 : v ∈ qb.support := by
+        rw [hmb_sup]; exact List.mem_cons_of_mem x (List.mem_append_left [y] hvb)
+      rcases hdisj v hv1 hv2 with hx | hy
+      · exact hne_x hx
+      · exact hne_y hy
+    have hne_both : ma ≠ [] ∨ mb ≠ [] := Or.inr (by intro h; rw [h] at hmb_len; simp at hmb_len; omega)
+    have hcyc := hasCycleOfLength_of_two_internally_disjoint_paths hma_sp hmb_sp hdisj_m hne_both
+    have hlen_eq : ma.length + mb.length + 2 = qa.length + qb.length := by omega
+    rwa [hlen_eq] at hcyc
+  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
+  · exact hpair_cyc p₁ p₂ hp₁ hp₂ h12 hp2_len
+  · exact hpair_cyc p₁ p₃ hp₁ hp₃ h13 (hp2_len.trans hle23)
+  · exact hpair_cyc p₂ p₃ hp₂ hp₃ h23 (hp2_len.trans hle23)
+  · intro hgap
+    have mk_seg : ∀ (qa qb : G.Walk x y) (s : ℕ), qa.IsPath → qb.IsPath →
+        (∀ v ∈ qa.support, P v) → (∀ v ∈ qb.support, P v) →
+        qb.length = qa.length + s →
+        ∃ S : Set V, Nonempty (StepDetourChain G P S x y 1 s qa.length) := by
+      intro qa qb s hqa hqb hPa hPb hlen
+      have hPy : P y := hPa y (SimpleGraph.Walk.end_mem_support qa)
+      let rest : StepDetourChain G P {v | v ∈ (SimpleGraph.Walk.nil : G.Walk y y).support} y y 0 s 0 :=
+        StepDetourChain.base s SimpleGraph.Walk.nil SimpleGraph.Walk.IsPath.nil (by simpa using hPy)
+      have hdisj_nil : ∀ (q : G.Walk x y) (v : V), v ∈ q.support →
+          v ∈ {v | v ∈ (SimpleGraph.Walk.nil : G.Walk y y).support} → v = y := by
+        intro _ v _ hv; simpa using hv
+      let C := StepDetourChain.cons qa qb hqa hqb hlen hPa hPb rest (hdisj_nil qa) (hdisj_nil qb)
+      exact ⟨_, ⟨by simpa using C⟩⟩
+    rcases hgap with (h2 | h4) | (h2 | h4)
+    · obtain ⟨S, hS⟩ := mk_seg p₁ p₂ 2 hp₁ hp₂ hP₁ hP₂ (by omega)
+      exact ⟨2, p₁.length, S, Or.inl rfl, hS⟩
+    · obtain ⟨S, hS⟩ := mk_seg p₁ p₂ 4 hp₁ hp₂ hP₁ hP₂ (by omega)
+      exact ⟨4, p₁.length, S, Or.inr rfl, hS⟩
+    · obtain ⟨S, hS⟩ := mk_seg p₂ p₃ 2 hp₂ hp₃ hP₂ hP₃ (by omega)
+      exact ⟨2, p₂.length, S, Or.inl rfl, hS⟩
+    · obtain ⟨S, hS⟩ := mk_seg p₂ p₃ 4 hp₂ hp₃ hP₂ hP₃ (by omega)
+      exact ⟨4, p₂.length, S, Or.inr rfl, hS⟩
+
+/-- **Unified Mod-2 / Mod-4 Tail-Layer Dichotomy (`erdos64_of_tail_layer_dichotomy`,
+Zero `sorry`s, Zero Custom Axioms, Zero `native_decide`):**
+In ANY connected finite graph `G` with root `r`, BFS depth `i`, and distinct vertices `u ≠ v` at
+depth `i`, if EITHER
+1. `u, v` admit an independent `+2`-detour chain of even base length `2 * a` (`a ≥ 1`) with
+   `m ≥ a + i` detours staying in layers `≥ i`, OR
+2. all cycle lengths of `G` are divisible by `4` and `u, v` admit an independent `+4`-detour chain
+   of base length `ℓ₀` with `m` detours staying in layers `≥ i` and `ℓ₀ + 2 * i ≤ 4 * m`,
+then `G` unconditionally contains a power-of-two cycle! -/
+theorem erdos64_of_tail_layer_dichotomy {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) (hconn : G.Connected) (r u v : V) {i : ℕ}
+    (hu : bfsLayerDist G hconn r u = i) (hv : bfsLayerDist G hconn r v = i) (huv : u ≠ v)
+    (hdich :
+      (∃ (S : Set V) (a m : ℕ), 1 ≤ a ∧ a + i ≤ m ∧
+        Nonempty (DetourChain G (fun x => i ≤ bfsLayerDist G hconn r x) S u v m (2 * a))) ∨
+      ((∀ L : ℕ, HasCycleOfLength G L → 4 ∣ L) ∧
+        ∃ (S : Set V) (m ℓ₀ : ℕ), ℓ₀ + 2 * i ≤ 4 * m ∧
+          Nonempty (StepDetourChain G (fun x => i ≤ bfsLayerDist G hconn r x) S u v m 4 ℓ₀))) :
+    HasPowerOfTwoCycle G := by
+  rcases hdich with ⟨S, a, m, ha, hm, ⟨C⟩⟩ | ⟨hdiv4, S, m, ℓ₀, hm, ⟨C⟩⟩
+  · exact erdos64_of_tail_layer_plus2_detours G hconn r u v ha hm hu hv huv C
+  · exact erdos64_of_tail_layer_plus4_detours G hconn r u v hm hu hv huv hdiv4 C
+
+/-- **Longest Simple-Path Endpoint Forbidden Indices (`longest_simplePath_endpoint_forbidden_indices`,
+Zero `sorry`s, Zero Custom Axioms):**
+In any finite graph `G` with `¬ HasPowerOfTwoCycle G`, for any longest simple path `p = u :: t`:
+1. Every neighbor of `u` lies on `u :: t`, and if `G.Adj u ((u :: t)[j])`, then `¬ IsPowerOfTwo (j + 1)`.
+2. Symmetrically, if `G.Adj ((u :: t).getLast _) ((u :: t)[j])`, then `¬ IsPowerOfTwo ((u :: t).length - j)`. -/
+theorem longest_simplePath_endpoint_forbidden_indices {V : Type*}
+    (G : SimpleGraph V) (hno : ¬ HasPowerOfTwoCycle G)
+    {u : V} {t : List V} (hp : IsSimplePath G (u :: t)) :
+    (∀ (j : ℕ) (hj : j < (u :: t).length),
+      G.Adj u ((u :: t)[j]'hj) → ¬ IsPowerOfTwo (j + 1)) ∧
+    (∀ (j : ℕ) (hj : j < (u :: t).length),
+      G.Adj ((u :: t).getLast (List.cons_ne_nil u t)) ((u :: t)[j]'hj) →
+      ¬ IsPowerOfTwo ((u :: t).length - j)) := by
+  have hhead_forb : ∀ {v₀ : V} {rest : List V}, IsSimplePath G (v₀ :: rest) →
+      ∀ (j : ℕ) (hj : j < (v₀ :: rest).length),
+        G.Adj v₀ ((v₀ :: rest)[j]'hj) → ¬ IsPowerOfTwo (j + 1) := by
+    intro v₀ rest hp' j hj hadj hpow
+    rcases hpow with ⟨k, hk_eq, hk2⟩
+    have hno_k : ¬ HasCycleOfLength G (2 ^ k) := fun hc => hno ⟨2 ^ k, ⟨k, rfl, hk2⟩, hc⟩
+    have hlen : 2 ^ k ≤ (v₀ :: rest).length := by omega
+    have hforb := pow2_free_path_no_prefix_chord G hk2 hno_k hp' hlen
+    have hgl : ((v₀ :: rest).take (2 ^ k)).getLast (by simp [List.take_eq_nil_iff]) =
+        (v₀ :: rest)[j]'hj := by
+      rw [List.getLast_eq_getElem]
+      have hlen_t : ((v₀ :: rest).take (2 ^ k)).length = 2 ^ k := by
+        rw [List.length_take]; exact Nat.min_eq_left hlen
+      rw [List.getElem_take]
+      congr 1
+      omega
+    rw [hgl] at hforb
+    exact hforb hadj
+  refine ⟨hhead_forb hp, ?_⟩
+  intro j hj hadj
+  have hrev_sp : IsSimplePath G (u :: t).reverse := by
+    refine ⟨by simp, List.nodup_reverse.mpr hp.2.1, isChain_reverse_of_symm G hp.2.2⟩
+  cases hrev : (u :: t).reverse with
+  | nil => simp at hrev
+  | cons v_last rev_rest =>
+    rw [hrev] at hrev_sp
+    have hv_last : v_last = (u :: t).getLast (List.cons_ne_nil u t) := by
+      have h1 := List.head_reverse (l := u :: t) (by simp)
+      simpa [hrev] using h1
+    have hlen_eq : (v_last :: rev_rest).length = (u :: t).length := by
+      rw [← hrev, List.length_reverse]
+    let j' := (u :: t).length - 1 - j
+    have hj' : j' < (v_last :: rev_rest).length := by omega
+    have helem : (v_last :: rev_rest)[j']'hj' = (u :: t)[j]'hj := by
+      have h1 : (u :: t).reverse[j']'(by rw [List.length_reverse]; omega) =
+          (u :: t)[(u :: t).length - 1 - j']'(by omega) := List.getElem_reverse (by rw [List.length_reverse]; omega)
+      have h2 : (u :: t).length - 1 - j' = j := by omega
+      have h3 : (v_last :: rev_rest)[j']'hj' = (u :: t).reverse[j']'(by rw [List.length_reverse]; omega) := by
+        simp [hrev]
+      rw [h3, h1]
+      congr 1
+    have hadj' : G.Adj v_last ((v_last :: rev_rest)[j']'hj') := by
+      rw [helem, hv_last]; exact hadj
+    have hforb := hhead_forb hrev_sp j' hj' hadj'
+    have hidx_eq : j' + 1 = (u :: t).length - j := by omega
+    rwa [hidx_eq] at hforb
+
+/-- **Longest Simple-Path Lower Bound (`longest_simplePath_length_ge_six_of_c4_free`,
+Zero `sorry`s, Zero Custom Axioms):**
+In any finite graph `G` with `MinDegreeAtLeast G 3` and `¬ HasCycleOfLength G 4`, every longest
+simple path `p` has at least `6` vertices (edge-length `≥ 5`), because index `3` is forbidden by
+`C_4`-freeness and indices `2, 4` cannot both be adjacent to `p.head`. -/
+theorem longest_simplePath_length_ge_six_of_c4_free {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hdeg : MinDegreeAtLeast G 3) (hc4 : ¬ HasCycleOfLength G 4)
+    {p : List V} (hp : IsSimplePath G p)
+    (hmax : ∀ q : List V, IsSimplePath G q → q.length ≤ p.length) :
+    6 ≤ p.length := by
+  have hge4 : 4 ≤ p.length := longest_simplePath_length_ge_minDegree G hdeg hp hmax
+  by_contra hlt
+  push Not at hlt
+  cases p with
+  | nil => simp at hge4
+  | cons v₀ t0 =>
+    cases t0 with
+    | nil => simp at hge4
+    | cons v₁ t1 =>
+      cases t1 with
+      | nil => simp at hge4
+      | cons v₂ t2 =>
+        cases t2 with
+        | nil => simp at hge4
+        | cons v₃ t3 =>
+          have hno3 : ¬ G.Adj v₀ v₃ := c4_free_path_no_index_three G hc4 hp
+          cases t3 with
+          | nil =>
+            -- p = [v₀, v₁, v₂, v₃]; neighbors of v₀ on p can only be in {v₁, v₂} (card ≤ 2 < 3)!
+            have hsub : G.neighborFinset v₀ ⊆ ({v₁, v₂} : Finset V) := by
+              intro w hw
+              have hadj : G.Adj v₀ w := (SimpleGraph.mem_neighborFinset G v₀ w).mp hw
+              have hmem := longest_simplePath_neighbors_on_path G hp hmax hadj.symm
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+              rcases hmem with rfl | rfl | rfl | rfl
+              · exact absurd hadj (G.loopless.irrefl w)
+              · simp
+              · simp
+              · exact absurd hadj hno3
+            have hle : G.degree v₀ ≤ 2 := by
+              rw [← SimpleGraph.card_neighborFinset_eq_degree]
+              exact (Finset.card_le_card hsub).trans Finset.card_le_two
+            have h3 := hdeg v₀
+            omega
+          | cons v₄ t4 =>
+            cases t4 with
+            | nil =>
+              -- p = [v₀, v₁, v₂, v₃, v₄]; v₃ forbidden, and v₂, v₄ cannot BOTH be adjacent (gap 2 -> C_4)!
+              have hno24 : ¬ (G.Adj v₀ v₂ ∧ G.Adj v₀ v₄) := by
+                rintro ⟨h2, h4⟩
+                have hp' : IsSimplePath G (v₀ :: [v₁] ++ v₂ :: v₃ :: v₄ :: []) := by simpa using hp
+                exact c4_free_path_no_gap_two G hc4 hp' h2 h4
+              by_cases h2 : G.Adj v₀ v₂
+              · have hno4 : ¬ G.Adj v₀ v₄ := fun h4 => hno24 ⟨h2, h4⟩
+                have hsub : G.neighborFinset v₀ ⊆ ({v₁, v₂} : Finset V) := by
+                  intro w hw
+                  have hadj : G.Adj v₀ w := (SimpleGraph.mem_neighborFinset G v₀ w).mp hw
+                  have hmem := longest_simplePath_neighbors_on_path G hp hmax hadj.symm
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+                  rcases hmem with rfl | rfl | rfl | rfl | rfl
+                  · exact absurd hadj (G.loopless.irrefl w)
+                  · simp
+                  · simp
+                  · exact absurd hadj hno3
+                  · exact absurd hadj hno4
+                have hle : G.degree v₀ ≤ 2 := by
+                  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+                  exact (Finset.card_le_card hsub).trans Finset.card_le_two
+                have h3 := hdeg v₀
+                omega
+              · have hsub : G.neighborFinset v₀ ⊆ ({v₁, v₄} : Finset V) := by
+                  intro w hw
+                  have hadj : G.Adj v₀ w := (SimpleGraph.mem_neighborFinset G v₀ w).mp hw
+                  have hmem := longest_simplePath_neighbors_on_path G hp hmax hadj.symm
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+                  rcases hmem with rfl | rfl | rfl | rfl | rfl
+                  · exact absurd hadj (G.loopless.irrefl w)
+                  · simp
+                  · exact absurd hadj h2
+                  · exact absurd hadj hno3
+                  · simp
+                have hle : G.degree v₀ ≤ 2 := by
+                  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+                  exact (Finset.card_le_card hsub).trans Finset.card_le_two
+                have h3 := hdeg v₀
+                omega
+            | cons v₅ t5 =>
+              simp at hlt; omega
+
+/-- **Girth-5 Longest Simple-Path Lower Bound (`longest_simplePath_length_ge_nine_of_girth5`,
+Zero `sorry`s, Zero Custom Axioms):**
+In any finite graph `G` with `MinDegreeAtLeast G 3`, `¬ HasCycleOfLength G 3`,
+`¬ HasCycleOfLength G 4`, and `¬ HasCycleOfLength G 8`, every longest simple path `p` has
+at least `9` vertices (edge-length `≥ 8`), since neighbor indices of `p.head` start at `1`,
+must have consecutive gaps `≥ 3` (`C_3`- and `C_4`-free), and cannot hit `7` (`C_8`-free). -/
+theorem longest_simplePath_length_ge_nine_of_girth5 {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hdeg : MinDegreeAtLeast G 3)
+    (hc3 : ¬ HasCycleOfLength G 3) (hc4 : ¬ HasCycleOfLength G 4) (hc8 : ¬ HasCycleOfLength G 8)
+    {p : List V} (hp : IsSimplePath G p)
+    (hmax : ∀ q : List V, IsSimplePath G q → q.length ≤ p.length) :
+    9 ≤ p.length := by
+  have hge6 : 6 ≤ p.length := longest_simplePath_length_ge_six_of_c4_free G hdeg hc4 hp hmax
+  cases p with
+  | nil => simp at hge6
+  | cons v₀ rest =>
+    -- Map every neighbor w of v₀ to its unique index j < (v₀ :: rest).length
+    let idxSet : Finset ℕ := (Finset.range (v₀ :: rest).length).filter (fun j =>
+      ∃ hj : j < (v₀ :: rest).length, G.Adj v₀ ((v₀ :: rest)[j]'hj))
+    have hcard_ge3 : 3 ≤ idxSet.card := by
+      have hinj : G.neighborFinset v₀ ⊆ idxSet.image (fun j => (v₀ :: rest).getD j v₀) := by
+        intro w hw
+        have hadj : G.Adj v₀ w := (SimpleGraph.mem_neighborFinset G v₀ w).mp hw
+        have hmem := longest_simplePath_neighbors_on_path G hp hmax hadj.symm
+        obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem hmem
+        rw [Finset.mem_image]
+        refine ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hj, hj, hjeq ▸ hadj⟩, ?_⟩
+        simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, hjeq]
+      have h1 := Finset.card_le_card hinj
+      have h2 := Finset.card_image_le (f := fun j => (v₀ :: rest).getD j v₀) (s := idxSet)
+      rw [SimpleGraph.card_neighborFinset_eq_degree] at h1
+      have h3 := hdeg v₀
+      omega
+    have hno0 : 0 ∉ idxSet := by
+      simp only [idxSet, Finset.mem_filter, Finset.mem_range, not_and]
+      rintro _ ⟨_, hadj⟩
+      exact G.loopless.irrefl v₀ hadj
+    have hno3 : 3 ∉ idxSet := by
+      simp only [idxSet, Finset.mem_filter, Finset.mem_range, not_and]
+      rintro _ ⟨hj, hadj⟩
+      have hforb := pow2_free_path_no_prefix_chord G (k := 2) (by decide) (by simpa using hc4) hp (by omega)
+      have hgl : ((v₀ :: rest).take (2 ^ 2)).getLast (by simp) = (v₀ :: rest)[3]'hj := by
+        have hlen_t : ((v₀ :: rest).take (2 ^ 2)).length = 4 := by
+          rw [List.length_take]; exact Nat.min_eq_left (by omega)
+        have h1 := List.getLast_eq_getElem (l := (v₀ :: rest).take (2 ^ 2)) (by simp)
+        rw [h1, List.getElem_take]
+        congr 1; omega
+      rw [hgl] at hforb
+      exact hforb hadj
+    have hno7 : 7 ∉ idxSet := by
+      simp only [idxSet, Finset.mem_filter, Finset.mem_range, not_and]
+      rintro _ ⟨hj, hadj⟩
+      have hforb := pow2_free_path_no_prefix_chord G (k := 3) (by decide) (by simpa using hc8) hp (by omega)
+      have hgl : ((v₀ :: rest).take (2 ^ 3)).getLast (by simp) = (v₀ :: rest)[7]'hj := by
+        have hlen_t : ((v₀ :: rest).take (2 ^ 3)).length = 8 := by
+          rw [List.length_take]; exact Nat.min_eq_left (by omega)
+        have h1 := List.getLast_eq_getElem (l := (v₀ :: rest).take (2 ^ 3)) (by simp)
+        rw [h1, List.getElem_take]
+        congr 1; omega
+      rw [hgl] at hforb
+      exact hforb hadj
+    -- No two elements of idxSet can differ by 1 (C_3) or 2 (C_4)!
+    have hgap1 : ∀ j : ℕ, j ∈ idxSet → j + 1 ∉ idxSet := by
+      intro j hj1 hj2
+      rcases (Finset.mem_filter.mp hj1).2 with ⟨hjb1, hadj1⟩
+      rcases (Finset.mem_filter.mp hj2).2 with ⟨hjb2, hadj2⟩
+      have hj_pos : 1 ≤ j := by
+        by_contra h0
+        have hj0 : j = 0 := by omega
+        exact hno0 (hj0 ▸ hj1)
+      have hadj_consec : G.Adj ((v₀ :: rest)[j]'hjb1) ((v₀ :: rest)[j + 1]'hjb2) :=
+        List.isChain_iff_getElem.mp hp.2.2 j (by omega)
+      generalize (v₀ :: rest)[j]'hjb1 = a at hadj1 hadj_consec
+      generalize (v₀ :: rest)[j + 1]'hjb2 = b at hadj2 hadj_consec
+      have hne1 : v₀ ≠ a := G.ne_of_adj hadj1
+      have hne2 : v₀ ≠ b := G.ne_of_adj hadj2
+      have hne12 : a ≠ b := G.ne_of_adj hadj_consec
+      have hsp3 : IsSimplePath G [v₀, a, b] :=
+        ⟨by simp, by simp [hne1, hne2, hne12], by simp [hadj1, hadj_consec]⟩
+      exact hc3 (hasCycleOfLength_of_simplePath_chord G (l := [b]) (by simp) hsp3 hadj2.symm)
+    have hgap2 : ∀ j : ℕ, j ∈ idxSet → j + 2 ∉ idxSet := by
+      intro j hj1 hj2
+      rcases (Finset.mem_filter.mp hj1).2 with ⟨hjb1, hadj1⟩
+      rcases (Finset.mem_filter.mp hj2).2 with ⟨hjb2, hadj2⟩
+      have hj_pos : 1 ≤ j := by
+        by_contra h0
+        have hj0 : j = 0 := by omega
+        exact hno0 (hj0 ▸ hj1)
+      have ha1 : G.Adj ((v₀ :: rest)[j]'hjb1) ((v₀ :: rest)[j + 1]'(by omega)) :=
+        List.isChain_iff_getElem.mp hp.2.2 j (by omega)
+      have ha2 : G.Adj ((v₀ :: rest)[j + 1]'(by omega)) ((v₀ :: rest)[j + 2]'hjb2) :=
+        List.isChain_iff_getElem.mp hp.2.2 (j + 1) (by omega)
+      have hnd := List.nodup_iff_injective_getElem.mp hp.2.1
+      have h02 : v₀ ≠ (v₀ :: rest)[j + 1]'(by omega) := by
+        intro h
+        have h0 : (v₀ :: rest)[(⟨0, by omega⟩ : Fin (v₀ :: rest).length).1] =
+            (v₀ :: rest)[(⟨j + 1, by omega⟩ : Fin (v₀ :: rest).length).1] := h
+        have := congrArg Fin.val (@hnd ⟨0, by omega⟩ ⟨j + 1, by omega⟩ h0)
+        simp at this
+      have h13 : (v₀ :: rest)[j]'hjb1 ≠ (v₀ :: rest)[j + 2]'hjb2 := by
+        intro h
+        have := congrArg Fin.val (@hnd ⟨j, hjb1⟩ ⟨j + 2, hjb2⟩ h)
+        simp at this
+      exact hc4 (hasCycleOfLength_four_of_vertices hadj1 ha1 ha2 hadj2.symm h02 h13)
+    -- Now show idxSet cannot be a subset of {1, 2, 4, 5, 6}!
+    -- Split {1, 2, 4, 5, 6} into two blocks {1, 2} and {4, 5, 6}, each containing at most 1 element of idxSet!
+    by_contra hlt
+    push Not at hlt
+    have hsub : idxSet ⊆ ({1, 2, 4, 5, 6} : Finset ℕ) := by
+      intro j hj
+      have hj_lt : j < (v₀ :: rest).length := Finset.mem_range.mp (Finset.mem_filter.mp hj).1
+      have hj0 : j ≠ 0 := fun h => hno0 (h ▸ hj)
+      have hj3 : j ≠ 3 := fun h => hno3 (h ▸ hj)
+      have hj7 : j ≠ 7 := fun h => hno7 (h ▸ hj)
+      simp only [Finset.mem_insert, Finset.mem_singleton]
+      omega
+    have hblk1 : (idxSet ∩ {1, 2}).card ≤ 1 := by
+      refine Finset.card_le_one.mpr fun a ha b hb => ?_
+      rw [Finset.mem_inter] at ha hb
+      simp only [Finset.mem_insert, Finset.mem_singleton] at ha hb
+      rcases ha.2 with rfl | rfl <;> rcases hb.2 with rfl | rfl
+      · rfl
+      · exact absurd hb.1 (hgap1 1 ha.1)
+      · exact absurd ha.1 (hgap1 1 hb.1)
+      · rfl
+    have hblk2 : (idxSet ∩ {4, 5, 6}).card ≤ 1 := by
+      refine Finset.card_le_one.mpr fun a ha b hb => ?_
+      rw [Finset.mem_inter] at ha hb
+      simp only [Finset.mem_insert, Finset.mem_singleton] at ha hb
+      rcases ha.2 with rfl | rfl | rfl <;> rcases hb.2 with rfl | rfl | rfl
+      · rfl
+      · exact absurd hb.1 (hgap1 4 ha.1)
+      · exact absurd hb.1 (hgap2 4 ha.1)
+      · exact absurd ha.1 (hgap1 4 hb.1)
+      · rfl
+      · exact absurd hb.1 (hgap1 5 ha.1)
+      · exact absurd ha.1 (hgap2 4 hb.1)
+      · exact absurd ha.1 (hgap1 5 hb.1)
+      · rfl
+    have hunion : idxSet ⊆ (idxSet ∩ {1, 2}) ∪ (idxSet ∩ {4, 5, 6}) := by
+      intro j hj
+      have := hsub hj
+      simp only [Finset.mem_union, Finset.mem_inter, Finset.mem_insert, Finset.mem_singleton] at this ⊢
+      tauto
+    have hle2 : idxSet.card ≤ 2 :=
+      (Finset.card_le_card hunion).trans ((Finset.card_union_le _ _).trans (by omega))
+    omega
+
+end VerstraeteBipartiteBFS
 
 end Erdos64

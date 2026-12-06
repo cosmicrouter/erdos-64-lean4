@@ -23,7 +23,7 @@ cycle whose length is a power of two (`2^k`, `k ≥ 2`). Formalised as `Erdos64C
 | `sorry` / custom `axiom` / `native_decide` | **none** (the only grep hits are docstrings mentioning the words) |
 | `#print axioms` on every headline theorem | `[propext, Classical.choice, Quot.sound]` (the standard Mathlib axioms) |
 | Large integer certificates | checked in the kernel via `decide` / `decide +kernel` (no `native_decide`, no floating point, no `ℝ`) |
-| Size | 22,283 lines of Lean in 6 modules · 261 public theorems · 141 private lemmas · 50 public definitions |
+| Size | 24,633 lines of Lean in 6 modules · 310 public theorems · 147 private lemmas · 58 public definitions |
 
 ### Reproduce
 
@@ -47,9 +47,9 @@ EOF
 | [SmallN.lean](lean/Erdos64/SmallN.lean) | 760 | 15 | 0 | 0 | Reiman/cherry `C_4` counting; exact closures for `|V| ≤ 9`. |
 | [Lemmas.lean](lean/Erdos64/Lemmas.lean) | 8,419 | 50 | 23 | 9 | Connectivity, edge-minimality, Moore bound, bouquet/bridge-doubling surgeries (bridgelessness, cut-vertex structure), exact closures `|V| ≤ 10, 11, 12`, triangle contraction. |
 | [Posa.lean](lean/Erdos64/Posa.lean) | 532 | 17 | 0 | 4 | Pósa rotations and arbitrary-`2^k` path-chord obstructions. |
-| [Classes.lean](lean/Erdos64/Classes.lean) | 11,652 | 149 | 118 | 29 | Dyadic intervals, Θ-graphs, cycle space, cycle merging, multi-triangle contraction, Tait colourings, bipartite cubic graphs, BFS-tree chord geometry, `C_5`-overlap rigidity, first- and second-octave Hashimoto spectral sieves. |
-| [Main.lean](lean/Erdos64/Main.lean) | 804 | 21 | 0 | 3 | `Erdos64OpenFrontier`, the master reduction / equivalence, and all frontier corollaries. |
-| **Total** | **22,283** | **261** | **141** | **50** | |
+| [Classes.lean](lean/Erdos64/Classes.lean) | 13,856 | 189 | 124 | 37 | Dyadic intervals, Θ-graphs, cycle space, cycle merging, multi-triangle contraction, Tait colourings, bipartite cubic graphs, BFS-tree chord geometry, `C_5`-overlap rigidity, first- and second-octave Hashimoto spectral sieves. |
+| [Main.lean](lean/Erdos64/Main.lean) | 950 | 30 | 0 | 3 | `Erdos64OpenFrontier`, the master reduction / equivalence, and all frontier corollaries. |
+| **Total** | **24,633** | **310** | **147** | **58** | |
 
 ## 1. The master reduction
 
@@ -85,13 +85,17 @@ and [`c4_free_cherry_bound`](lean/Erdos64/SmallN.lean#L51).
 | bipartite cubic, girth `≥ 10`, `|V| ≤ 263` (forces `C_16`) | [`bipartite_girth10_le262_has_pow2`](lean/Erdos64/Classes.lean#L9283) |
 | bipartite cubic, girth `≥ 14`, no `C_16`, `|V| ≤ 772` (forces `C_32`) | [`bipartite_girth14_le772_has_pow2`](lean/Erdos64/Classes.lean#L11631) |
 | cubic, girth `≥ 15`, no `C_16`, `|V| ≤ 2148` (forces `C_32`) | [`girth15_le2148_has_pow2`](lean/Erdos64/Classes.lean#L11596), [`girth15_le1677_has_pow2`](lean/Erdos64/Classes.lean#L11619) |
+| cubic, **all `r ≥ 5`**, girth `≥ 2^(r−1)−1`, no `C_(2^(r−1))`, `|V| ≤ 2^(2^(r−1)−2r)` (forces `C_(2^r)`, zero `decide`) | [`second_octave_infinite_odd_girth`](lean/Erdos64/Classes.lean#L11892) |
 | cubic, girth `≥ 2^(r−1)+1`, `(2^(2^(r−1)+1)+2)·|V| < (2^(2^(r−1))+4)^2` (forces `C_(2^r)`) | [`cubic_girth_hashimoto_pow2_cycle`](lean/Erdos64/Classes.lean#L9161), bipartite version [`bipartite_cubic_girth_hashimoto_pow2_cycle`](lean/Erdos64/Classes.lean#L9200) |
+| **non-regular** `δ(G) ≥ 3`, **all `r ≥ 3`**, girth `≥ 2^r − 1`, `|E(G)| < 2^(2^(r−1))` (forces `C_(2^r)`, zero regularity, zero `decide`) | [`nonregular_girth_hermitian_pow2_cycle`](lean/Erdos64/Classes.lean#L12408) |
+| any connected graph with BFS tail-layer `+2`- or mod-4 `+4`-detour chain at depth `i` | [`erdos64_of_tail_layer_dichotomy`](lean/Erdos64/Classes.lean#L13541) (from [`bfs_layer_pair_path_lifts_to_cycle`](lean/Erdos64/Classes.lean#L13054), [`erdos64_of_tail_layer_plus2_detours`](lean/Erdos64/Classes.lean#L13328), [`erdos64_of_tail_layer_plus4_detours`](lean/Erdos64/Classes.lean#L13413)) |
 | any graph whose cycle lengths contain every even number in `[a, 2a]` | [`hasPowerOfTwoCycle_of_even_cycle_interval`](lean/Erdos64/Classes.lean#L80) |
 
 > [!NOTE]
-> The spectral (Hashimoto) closures apply to **3-regular** graphs. The open frontier also allows
-> vertices of degree `≥ 4` (adjacent only to degree-3 vertices), so these results constrain but do
-> not close `Erdos64OpenFrontier`.
+> The cubic Hashimoto closures apply to **3-regular** graphs, while [`nonregular_girth_hermitian_pow2_cycle`](lean/Erdos64/Classes.lean#L12408)
+> removes the regularity assumption completely via the real-symmetric dart operator `H_k = B^k + (B^T)^k`
+> (`section HermitianNonRegularTrace`), requiring only `δ(G) ≥ 3`, girth `≥ 2^r − 1`, and `|E(G)| < 2^(2^(r−1))`.
+> Ruling out arbitrary-girth, arbitrary-order graphs in `Erdos64OpenFrontier` remains open.
 
 ## 3. Spectral method: Hashimoto non-backtracking sieves
 
@@ -122,10 +126,14 @@ tailless closed non-backtracking walk of length `2^r` is a simple cycle, so `T_(
 | 15 | 32 | 15 | 8192 | general cubic | 2148 |
 | 14 | 32 | 14 | 36672 | bipartite cubic | 772 |
 
-The frontier wrappers are [`erdos64_open_frontier_hashimoto_high_girth`](lean/Erdos64/Main.lean#L730) and
-[`erdos64_open_frontier_second_octave_hashimoto`](lean/Erdos64/Main.lean#L779). For a cubic counterexample these give:
+The frontier wrappers are [`erdos64_open_frontier_hashimoto_high_girth`](lean/Erdos64/Main.lean#L730),
+[`erdos64_open_frontier_second_octave_hashimoto`](lean/Erdos64/Main.lean#L779), and
+[`erdos64_open_frontier_second_octave_infinite_odd_girth`](lean/Erdos64/Main.lean#L811). For a cubic counterexample these give:
 girth `≥ 7 ⇒ |V| ≥ 32`; girth `≥ 9 ⇒ |V| ≥ 132`; bipartite `⇒ |V| ≥ 24`; bipartite with girth `≥ 10 ⇒ |V| ≥ 264`;
-bipartite with girth `≥ 14 ⇒ |V| ≥ 773`; girth `≥ 15 ⇒ |V| ≥ 2149`.
+bipartite with girth `≥ 14 ⇒ |V| ≥ 773`; girth `≥ 15 ⇒ |V| ≥ 2149`; and for **every `r ≥ 5`**,
+girth `≥ 2^(r−1) − 1 ⇒ |V| > 2^(2^(r−1) − 2r)` (proved purely algebraically via the 3-term square
+`(H_(2^(r−1)) − u_r H_1 + I)^2` with `u_r = 2^(r−2)·2^(2^(r−2))`, zero `decide` certificates,
+beating the cubic Moore bound quadratically for all `r ≥ 6`).
 
 ## 4. Structural constraints on a minimal counterexample (frontier corollaries in Main.lean)
 
@@ -148,6 +156,11 @@ bipartite with girth `≥ 14 ⇒ |V| ≥ 773`; girth `≥ 15 ⇒ |V| ≥ 2149`.
 | [`erdos64_open_frontier_c5_overlap_le_two`](lean/Erdos64/Main.lean#L693) | overlapping 5-cycles form a unique `Θ(2,3,3)`; clusters have size `≤ 2` |
 | [`erdos64_open_frontier_hashimoto_high_girth`](lean/Erdos64/Main.lean#L730) | first-octave spectral order bounds (§3) |
 | [`erdos64_open_frontier_second_octave_hashimoto`](lean/Erdos64/Main.lean#L779) | second-octave spectral order bounds (§3) |
+| [`erdos64_open_frontier_second_octave_infinite_odd_girth`](lean/Erdos64/Main.lean#L811) | closed-form infinite second-octave family (`∀ r ≥ 5`, `|V| > 2^(2^(r−1)−2r)`, zero `decide`) |
+| [`erdos64_open_frontier_nonregular_hermitian_girth`](lean/Erdos64/Main.lean#L830) | **non-regular** `δ ≥ 3` dart-Hashimoto bound (`∀ r ≥ 3`, girth `≥ 2^r−1 ⇒ |E| ≥ 2^(2^(r−1))`, zero `decide`) |
+| [`erdos64_open_frontier_average_degree_lt`](lean/Erdos64/Main.lean#L848) | universal sharp average-degree ceiling `2|E(H)| < 6|W|` (all `|W|`, all girths) |
+| [`erdos64_open_frontier_tail_layer_dichotomy`](lean/Erdos64/Main.lean#L912) | BFS tail-layer `+2`/`+4`-detour dichotomy exclusion (also [`erdos64_open_frontier_no_bfs_layer_dyadic_path_interval`](lean/Erdos64/Main.lean#L859), [`erdos64_open_frontier_no_tail_layer_dyadic_path_interval`](lean/Erdos64/Main.lean#L872), [`erdos64_open_frontier_no_tail_layer_plus2_detours`](lean/Erdos64/Main.lean#L885), [`erdos64_open_frontier_no_tail_layer_plus4_detours`](lean/Erdos64/Main.lean#L899)) |
+| [`erdos64_open_frontier_longest_path_bounds`](lean/Erdos64/Main.lean#L931) | longest simple path `|p| ≥ 6` (`|p| ≥ 9` if girth `≥ 5`) and endpoint `2^k`-chord index exclusions |
 
 ## 5. Complete catalogue of public declarations
 
@@ -465,6 +478,54 @@ are not listed. Descriptions are the first sentence of each docstring.
 | [11596](lean/Erdos64/Classes.lean#L11596) | theorem | `girth15_le2148_has_pow2` | Second-Octave General Girth-`≥ 15` Closure (`\|V\| ≤ 2,148`) |
 | [11619](lean/Erdos64/Classes.lean#L11619) | theorem | `girth15_le1677_has_pow2` | Second-Octave General Girth-`≥ 15` Closure (`\|V\| ≤ 1,677`) |
 | [11631](lean/Erdos64/Classes.lean#L11631) | theorem | `bipartite_girth14_le772_has_pow2` | Second-Octave Bipartite Girth-`≥ 14` Closure (`\|V\| ≤ 772`) |
+| [11892](lean/Erdos64/Classes.lean#L11892) | theorem | `second_octave_infinite_odd_girth` | Closed-Form Infinite Second-Octave Odd-Girth Closure (`∀ r ≥ 5`, Zero `decide`) |
+| [11938](lean/Erdos64/Classes.lean#L11938) | def | `matTranspose` | Matrix transpose on `ι → ι → ℤ`. |
+| [11942](lean/Erdos64/Classes.lean#L11942) | def | `matPow` | Matrix integer power `matPow B k` on `ι → ι → ℤ`. |
+| [11946](lean/Erdos64/Classes.lean#L11946) | theorem | `matPow_add` | — |
+| [11954](lean/Erdos64/Classes.lean#L11954) | theorem | `matPow_two_mul` | — |
+| [11960](lean/Erdos64/Classes.lean#L11960) | theorem | `matTrace_add_transpose_sq` | Exact Real-Symmetric Frobenius–Trace Identity (`Tr((B + B^T)^2) = 2 Tr(B^2) + 2 \|\|B\|\|_F^2`) |
+| [11979](lean/Erdos64/Classes.lean#L11979) | theorem | `card_mul_matTrace_add_transpose_sq_ge` | Row-Sum Cauchy–Schwarz Bound for `H = B + B^T` |
+| [12010](lean/Erdos64/Classes.lean#L12010) | theorem | `card_sq_mul_matTrace_add_transpose_sq_ge` | Flat-Vector Cauchy–Schwarz Bound for `H = B + B^T` |
+| [12050](lean/Erdos64/Classes.lean#L12050) | theorem | `hermitian_trace_sq_lower_bound` | Universal Non-Regular Real-Symmetric Trace Lower Bound (Zero `sorry`s, Zero Regularity) |
+| [12063](lean/Erdos64/Classes.lean#L12063) | theorem | `hermitian_trace_pow_two_mul_lower_bound` | Universal `2k`-th Power Non-Regular Trace Lower Bound (`B = M^k`) |
+| [12074](lean/Erdos64/Classes.lean#L12074) | abbrev | `GraphDart` | Oriented edges (darts) of a simple graph `G`: ordered adjacent pairs `(u, v)`. |
+| [12078](lean/Erdos64/Classes.lean#L12078) | def | `nbMatrix` | Directed-edge non-backtracking (Hashimoto) adjacency matrix `B_G` on `GraphDart G`: `nbMatrix G d₁ d₂ = 1` iff `d₁.1.2 = d₂.1.1 ∧ d₁.1.1 ≠ d₂.1.2`, el |
+| [12092](lean/Erdos64/Classes.lean#L12092) | theorem | `card_graphDart_eq_twice_edges` | Exact cardinality of `GraphDart G`: `\|GraphDart G\| = 2 * \|E(G)\|`. |
+| [12151](lean/Erdos64/Classes.lean#L12151) | theorem | `nbWalkCount_ge` | Non-Regular Non-Backtracking Walk Expansion Bound (`nbWalkCount_ge`) |
+| [12281](lean/Erdos64/Classes.lean#L12281) | theorem | `nbMatrix_pow_entry_le_one_of_girth` | Girth Entry Bound (`nbMatrix_pow_entry_le_one_of_girth`) |
+| [12354](lean/Erdos64/Classes.lean#L12354) | theorem | `hasCycleOfLength_of_nbMatrix_trace_pos` | Trace-to-Simple-Cycle Bridge for Non-Regular Graphs (`hasCycleOfLength_of_nbMatrix_trace_pos`) |
+| [12408](lean/Erdos64/Classes.lean#L12408) | theorem | `nonregular_girth_hermitian_pow2_cycle` | First Non-Regular `δ(G) ≥ 3` Spectral Power-of-Two Cycle Theorem (`nonregular_girth_hermitian_pow2_cycle`, Zero Regularity Assumption, Zero `decide`) |
+| [12492](lean/Erdos64/Classes.lean#L12492) | def | `cutGraph` | The bipartite spanning subgraph of `G` consisting of all edges crossing a 2-coloring `c : V → Bool`. |
+| [12502](lean/Erdos64/Classes.lean#L12502) | def | `cutDartCount` | Total directed crossing edges (twice the number of crossing edges) for a 2-coloring `c`. |
+| [12510](lean/Erdos64/Classes.lean#L12510) | theorem | `exists_bipartite_spanning_subgraph_ge_half_edges` | Max-Cut Bipartite Spanning Subgraph (`exists_bipartite_spanning_subgraph_ge_half_edges`) |
+| [12625](lean/Erdos64/Classes.lean#L12625) | theorem | `exists_induced_minDegree_of_sum_deg_gt` | Iterative Degree Peeling (`exists_induced_minDegree_of_sum_deg_gt`) |
+| [12691](lean/Erdos64/Classes.lean#L12691) | theorem | `exists_bipartite_minDegree_subgraph` | Bipartite Large-Minimum-Degree Reduction (`exists_bipartite_minDegree_subgraph`) |
+| [12720](lean/Erdos64/Classes.lean#L12720) | theorem | `bipartite_bfs_layer_color` | Bipartite BFS-Layer Independence (`bipartite_bfs_layer_indep`) |
+| [12743](lean/Erdos64/Classes.lean#L12743) | lemma | `exists_walk_length_eq_bfsLayerDist` | — |
+| [12749](lean/Erdos64/Classes.lean#L12749) | lemma | `bfsLayerDist_le_length` | — |
+| [12754](lean/Erdos64/Classes.lean#L12754) | lemma | `bfsLayerDist_le_add_of_adj` | — |
+| [12761](lean/Erdos64/Classes.lean#L12761) | theorem | `bipartite_bfs_layer_indep` | — |
+| [12778](lean/Erdos64/Classes.lean#L12778) | theorem | `exists_dense_bfs_layer_pair` | Dense BFS Layer-Pair Averaging (`exists_dense_bfs_layer_pair`) |
+| [12891](lean/Erdos64/Classes.lean#L12891) | theorem | `avg_degree_lt_six_of_min_deg_edge_eq_three` | Universal Average-Degree Bound for Frontier Graphs (`avg_degree_lt_six_of_min_deg_edge_eq_three`) |
+| [12949](lean/Erdos64/Classes.lean#L12949) | theorem | `hasCycleOfLength_of_le` | Monotonicity of `HasCycleOfLength` under subgraph inclusion `H ≤ G`. |
+| [12954](lean/Erdos64/Classes.lean#L12954) | lemma | `bfsLayerDist_takeUntil_dropUntil` | — |
+| [12971](lean/Erdos64/Classes.lean#L12971) | lemma | `bfsLayerDist_strict_on_dropUntil` | — |
+| [13010](lean/Erdos64/Classes.lean#L13010) | lemma | `isSimplePath_of_walk_isPath` | — |
+| [13054](lean/Erdos64/Classes.lean#L13054) | theorem | `bfs_layer_pair_path_lifts_to_cycle` | BFS Layer-Pair / Tail Path-to-Cycle Lifting Theorem (`bfs_layer_pair_path_lifts_to_cycle`, Zero Custom Axioms, Zero `native_decide`) |
+| [13182](lean/Erdos64/Classes.lean#L13182) | theorem | `erdos64_of_bfs_layer_even_path_interval` | Universal BFS-Layer Even-Path-Interval Power-of-Two Cycle Theorem (`erdos64_of_bfs_layer_even_path_interval`, Zero Custom Axioms, Zero `native_decide` |
+| [13226](lean/Erdos64/Classes.lean#L13226) | theorem | `erdos64_of_tail_layer_even_path_interval` | Direct Non-Bipartite Tail-Layer Power-of-Two Cycle Theorem (`erdos64_of_tail_layer_even_path_interval`, Zero Custom Axioms, Zero `native_decide`) |
+| [13237](lean/Erdos64/Classes.lean#L13237) | lemma | `isPath_append_of_disj` | Helper: appending two paths `p : G.Walk u w` and `q : G.Walk w v` whose supports meet only at `w` yields a simple path `p.append q`. |
+| [13261](lean/Erdos64/Classes.lean#L13261) | inductive | `DetourChain` | Independent `+2`-Detour Chain (`DetourChain G P S u v m ℓ₀`) |
+| [13278](lean/Erdos64/Classes.lean#L13278) | theorem | `even_path_interval_of_disjoint_plus2_detours` | Independent `+2`-Detour Path-Interval Generator (`even_path_interval_of_disjoint_plus2_detours`, Zero Custom Axioms) |
+| [13328](lean/Erdos64/Classes.lean#L13328) | theorem | `erdos64_of_tail_layer_plus2_detours` | Tail-Layer `+2`-Detour Chain Power-of-Two Cycle Theorem (`erdos64_of_tail_layer_plus2_detours`, Zero Custom Axioms, Zero `native_decide`) |
+| [13345](lean/Erdos64/Classes.lean#L13345) | inductive | `StepDetourChain` | Generalized `+s`-Detour Chain (`StepDetourChain G P S u v m s ℓ₀`) |
+| [13362](lean/Erdos64/Classes.lean#L13362) | theorem | `step_path_interval_of_disjoint_detours` | Generalized `+s`-Detour Path-Interval Generator (`step_path_interval_of_disjoint_detours`, Zero Custom Axioms) |
+| [13413](lean/Erdos64/Classes.lean#L13413) | theorem | `erdos64_of_tail_layer_plus4_detours` | Tail-Layer `+4`-Detour Chain Power-of-Two Cycle Theorem (`erdos64_of_tail_layer_plus4_detours`, Zero Custom Axioms, Zero `native_decide`) |
+| [13459](lean/Erdos64/Classes.lean#L13459) | theorem | `theta_yields_plus2_or_plus4_detour` | Three-Path `Θ`-Graph Cycle & `+2`/`+4`-Detour Generator (`theta_yields_plus2_or_plus4_detour`, Zero Custom Axioms) |
+| [13541](lean/Erdos64/Classes.lean#L13541) | theorem | `erdos64_of_tail_layer_dichotomy` | Unified Mod-2 / Mod-4 Tail-Layer Dichotomy (`erdos64_of_tail_layer_dichotomy`, Zero Custom Axioms, Zero `native_decide`) |
+| [13560](lean/Erdos64/Classes.lean#L13560) | theorem | `longest_simplePath_endpoint_forbidden_indices` | Longest Simple-Path Endpoint Forbidden Indices (`longest_simplePath_endpoint_forbidden_indices`, Zero Custom Axioms) |
+| [13620](lean/Erdos64/Classes.lean#L13620) | theorem | `longest_simplePath_length_ge_six_of_c4_free` | Longest Simple-Path Lower Bound (`longest_simplePath_length_ge_six_of_c4_free`, Zero Custom Axioms) |
+| [13711](lean/Erdos64/Classes.lean#L13711) | theorem | `longest_simplePath_length_ge_nine_of_girth5` | Girth-5 Longest Simple-Path Lower Bound (`longest_simplePath_length_ge_nine_of_girth5`, Zero Custom Axioms) |
 
 ### Main.lean
 
@@ -494,6 +555,15 @@ are not listed. Descriptions are the first sentence of each docstring.
 | [693](lean/Erdos64/Main.lean#L693) | theorem | `erdos64_open_frontier_c5_overlap_le_two` | $C_5$-Overlap Rigidity for `Erdos64OpenFrontier` |
 | [730](lean/Erdos64/Main.lean#L730) | theorem | `erdos64_open_frontier_hashimoto_high_girth` | Hashimoto Complete-the-Square Spectral Exclusions for `Erdos64OpenFrontier` |
 | [779](lean/Erdos64/Main.lean#L779) | theorem | `erdos64_open_frontier_second_octave_hashimoto` | Second-Octave `[2g, 3g)` Hashimoto-Lukács Trace-Sieve Exclusions for `Erdos64OpenFrontier` (Zero `sorry`s, Zero Custom Axioms, Zero `native_decide`) |
+| [811](lean/Erdos64/Main.lean#L811) | theorem | `erdos64_open_frontier_second_octave_infinite_odd_girth` | Closed-Form Infinite Second-Octave Odd-Girth Exclusion for `Erdos64OpenFrontier` (`∀ r ≥ 5`, Zero Custom Axioms, Zero `decide` Certificates) |
+| [830](lean/Erdos64/Main.lean#L830) | theorem | `erdos64_open_frontier_nonregular_hermitian_girth` | Non-Regular `δ(H) ≥ 3` Hermitian Spectral Exclusion for `Erdos64OpenFrontier` (`∀ r ≥ 3`, Zero Regularity Assumption, Zero Custom Axioms, Zero `decide |
+| [848](lean/Erdos64/Main.lean#L848) | theorem | `erdos64_open_frontier_average_degree_lt` | Universal Average-Degree Bound on `Erdos64OpenFrontier` (`erdos64_open_frontier_average_degree_lt`, Zero Custom Axioms, Zero `native_decide`) |
+| [859](lean/Erdos64/Main.lean#L859) | theorem | `erdos64_open_frontier_no_bfs_layer_dyadic_path_interval` | BFS Layer-Pair / Tail Dyadic Even-Path Exclusion for `Erdos64OpenFrontier` (`erdos64_open_frontier_no_bfs_layer_dyadic_path_interval`, Zero Custom Axi |
+| [872](lean/Erdos64/Main.lean#L872) | theorem | `erdos64_open_frontier_no_tail_layer_dyadic_path_interval` | Direct Tail-Layer Dyadic Even-Path Exclusion for `Erdos64OpenFrontier` (`erdos64_open_frontier_no_tail_layer_dyadic_path_interval`, Zero Custom Axioms |
+| [885](lean/Erdos64/Main.lean#L885) | theorem | `erdos64_open_frontier_no_tail_layer_plus2_detours` | Tail-Layer `+2`-Detour Chain Exclusion for `Erdos64OpenFrontier` (`erdos64_open_frontier_no_tail_layer_plus2_detours`, Zero Custom Axioms) |
+| [899](lean/Erdos64/Main.lean#L899) | theorem | `erdos64_open_frontier_no_tail_layer_plus4_detours` | Tail-Layer `+4`-Detour Chain Exclusion for `Erdos64OpenFrontier` (`erdos64_open_frontier_no_tail_layer_plus4_detours`, Zero Custom Axioms) |
+| [912](lean/Erdos64/Main.lean#L912) | theorem | `erdos64_open_frontier_tail_layer_dichotomy` | Unified Mod-2 / Mod-4 Tail-Layer Dichotomy Exclusion for `Erdos64OpenFrontier` (`erdos64_open_frontier_tail_layer_dichotomy`, Zero Custom Axioms) |
+| [931](lean/Erdos64/Main.lean#L931) | theorem | `erdos64_open_frontier_longest_path_bounds` | Longest Simple-Path Chord & Length Bounds for `Erdos64OpenFrontier` (`erdos64_open_frontier_longest_path_bounds`, Zero Custom Axioms) |
 
 ## Paper
 

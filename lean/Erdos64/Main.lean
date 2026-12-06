@@ -801,4 +801,150 @@ theorem erdos64_open_frontier_second_octave_hashimoto {W : Type} [Fintype W] [De
     by_contra hlt
     exact hno (bipartite_girth14_le772_has_pow2 H hbip hcubic hg14 hno16 (by omega)).2
 
+/-- **Closed-Form Infinite Second-Octave Odd-Girth Exclusion for `Erdos64OpenFrontier`
+(`∀ r ≥ 5`, Zero `sorry`s, Zero Custom Axioms, Zero `decide` Certificates):**
+For EVERY finite nonempty $3$-regular counterexample `H` to Erdős #64 (`∀ v, H.degree v = 3`,
+`¬ HasPowerOfTwoCycle H`) and EVERY `r ≥ 5`:
+if `H` has girth `≥ 2 ^ (r - 1) - 1`, then
+$$2^{2^{r-1} - 2r} < |W|$$
+(beating the cubic Moore bound $3 \cdot 2^{2^{r-2} - 1}$ quadratically for all $r \ge 6$!). -/
+theorem erdos64_open_frontier_second_octave_infinite_odd_girth {W : Type} [Fintype W] [DecidableEq W]
+    (H : SimpleGraph W) [DecidableRel H.Adj] [Nonempty W]
+    (hcubic : ∀ v : W, H.degree v = 3)
+    (hno : ¬ HasPowerOfTwoCycle H)
+    {r : ℕ} (hr : 5 ≤ r)
+    (hgirth : ∀ c : ℕ, 3 ≤ c → c < 2 ^ (r - 1) - 1 → ¬ HasCycleOfLength H c) :
+    2 ^ (2 ^ (r - 1) - 2 * r) < Fintype.card W := by
+  have hno_half : ¬ HasCycleOfLength H (2 ^ (r - 1)) :=
+    fun h => hno ⟨2 ^ (r - 1), ⟨r - 1, rfl, by omega⟩, h⟩
+  by_contra hle
+  push Not at hle
+  exact hno (second_octave_infinite_odd_girth H hcubic hr hgirth hno_half hle).2
+
+/-- **Non-Regular `δ(H) ≥ 3` Hermitian Spectral Exclusion for `Erdos64OpenFrontier`
+(`∀ r ≥ 3`, Zero Regularity Assumption, Zero `sorry`s, Zero Custom Axioms, Zero `decide`):**
+For EVERY finite nonempty counterexample `H` to Erdős #64 with `MinDegreeAtLeast H 3`
+(completely non-regular — arbitrary degrees `≥ 3`!) and EVERY `r ≥ 3`:
+if `H` has girth `≥ 2 ^ r - 1`, then
+$$2^{2^{r-1}} \le |E(H)|.$$ -/
+theorem erdos64_open_frontier_nonregular_hermitian_girth {W : Type} [Fintype W] [DecidableEq W]
+    (H : SimpleGraph W) [DecidableRel H.Adj] [Nonempty W]
+    (hdeg : MinDegreeAtLeast H 3)
+    (hno : ¬ HasPowerOfTwoCycle H)
+    {r : ℕ} (hr : 3 ≤ r)
+    (hgirth : ∀ c : ℕ, 3 ≤ c → c < 2 ^ r - 1 → ¬ HasCycleOfLength H c) :
+    2 ^ (2 ^ (r - 1)) ≤ H.edgeFinset.card := by
+  by_contra hlt
+  push Not at hlt
+  exact hno (nonregular_girth_hermitian_pow2_cycle H hdeg hr hgirth hlt).2
+
+/-- **Universal Average-Degree Bound on `Erdos64OpenFrontier`
+(`erdos64_open_frontier_average_degree_lt`, Zero `sorry`s, Zero Custom Axioms, Zero `native_decide`):**
+Every finite nonempty graph `H` satisfying the `Erdos64OpenFrontier` edge-minimality condition
+(`∀ u v, H.Adj u v → min (H.degree u) (H.degree v) = 3`) unconditionally satisfies the sharp
+universal average-degree bound
+$$2 |E(H)| < 6 |W|$$
+for ALL orders `|W|` and ALL girths! -/
+theorem erdos64_open_frontier_average_degree_lt {W : Type} [Fintype W] [DecidableEq W]
+    (H : SimpleGraph W) [DecidableRel H.Adj] [Nonempty W]
+    (hedge3 : ∀ u v : W, H.Adj u v → min (H.degree u) (H.degree v) = 3) :
+    2 * H.edgeFinset.card < 6 * Fintype.card W :=
+  avg_degree_lt_six_of_min_deg_edge_eq_three H hedge3
+
+/-- **BFS Layer-Pair / Tail Dyadic Even-Path Exclusion for `Erdos64OpenFrontier`
+(`erdos64_open_frontier_no_bfs_layer_dyadic_path_interval`, Zero `sorry`s, Zero Custom Axioms):**
+No counterexample `H` to Erdős #64 can contain a connected subgraph `B ≤ H` with root `r`,
+layer `i`, and two distinct vertices `u ≠ v` at depth `i` joined in layers `≥ i` by simple paths
+of every even length in `[2 * a, 4 * a + 2 * i]` (`a ≥ 1`). -/
+theorem erdos64_open_frontier_no_bfs_layer_dyadic_path_interval {W : Type} [Fintype W] [DecidableEq W]
+    (H B : SimpleGraph W) (hle : B ≤ H) (hconn : B.Connected)
+    (hno : ¬ HasPowerOfTwoCycle H) (r u v : W) {i a : ℕ} (ha : 1 ≤ a)
+    (hu : bfsLayerDist B hconn r u = i) (hv : bfsLayerDist B hconn r v = i) (huv : u ≠ v) :
+    ¬ (∀ ℓ : ℕ, 2 * a ≤ ℓ → ℓ ≤ 4 * a + 2 * i → Even ℓ →
+      ∃ p : B.Walk u v, p.IsPath ∧ p.length = ℓ ∧ ∀ x ∈ p.support, i ≤ bfsLayerDist B hconn r x) :=
+  fun hpaths => hno (erdos64_of_bfs_layer_even_path_interval H B hle hconn r u v ha hu hv huv hpaths)
+
+/-- **Direct Tail-Layer Dyadic Even-Path Exclusion for `Erdos64OpenFrontier`
+(`erdos64_open_frontier_no_tail_layer_dyadic_path_interval`, Zero `sorry`s, Zero Custom Axioms):**
+In any connected counterexample `H` to Erdős #64 (no bipartiteness or regularity assumption), no
+root `r`, depth `i`, and distinct vertices `u ≠ v` at depth `i` can be joined in BFS layers `≥ i`
+by simple paths of every even length in `[2 * a, 4 * a + 2 * i]` (`a ≥ 1`). -/
+theorem erdos64_open_frontier_no_tail_layer_dyadic_path_interval {W : Type} [Fintype W] [DecidableEq W]
+    (H : SimpleGraph W) (hconn : H.Connected)
+    (hno : ¬ HasPowerOfTwoCycle H) (r u v : W) {i a : ℕ} (ha : 1 ≤ a)
+    (hu : bfsLayerDist H hconn r u = i) (hv : bfsLayerDist H hconn r v = i) (huv : u ≠ v) :
+    ¬ (∀ ℓ : ℕ, 2 * a ≤ ℓ → ℓ ≤ 4 * a + 2 * i → Even ℓ →
+      ∃ p : H.Walk u v, p.IsPath ∧ p.length = ℓ ∧ ∀ x ∈ p.support, i ≤ bfsLayerDist H hconn r x) :=
+  fun hpaths => hno (erdos64_of_tail_layer_even_path_interval H hconn r u v ha hu hv huv hpaths)
+
+/-- **Tail-Layer `+2`-Detour Chain Exclusion for `Erdos64OpenFrontier`
+(`erdos64_open_frontier_no_tail_layer_plus2_detours`, Zero `sorry`s, Zero Custom Axioms):**
+No connected counterexample `H` to Erdős #64 can contain a root `r`, depth `i`, distinct vertices
+`u ≠ v` at depth `i`, and a `DetourChain` of base length `2 * a` (`a ≥ 1`) with `m ≥ a + i`
+independent `+2`-detours staying in BFS layers `≥ i`. -/
+theorem erdos64_open_frontier_no_tail_layer_plus2_detours {W : Type} [Fintype W] [DecidableEq W]
+    (H : SimpleGraph W) (hconn : H.Connected)
+    (hno : ¬ HasPowerOfTwoCycle H) (r u v : W) {S : Set W} {i a m : ℕ}
+    (ha : 1 ≤ a) (hm : a + i ≤ m)
+    (hu : bfsLayerDist H hconn r u = i) (hv : bfsLayerDist H hconn r v = i) (huv : u ≠ v) :
+    IsEmpty (DetourChain H (fun x => i ≤ bfsLayerDist H hconn r x) S u v m (2 * a)) :=
+  ⟨fun C => hno (erdos64_of_tail_layer_plus2_detours H hconn r u v ha hm hu hv huv C)⟩
+
+/-- **Tail-Layer `+4`-Detour Chain Exclusion for `Erdos64OpenFrontier`
+(`erdos64_open_frontier_no_tail_layer_plus4_detours`, Zero `sorry`s, Zero Custom Axioms):**
+In any connected counterexample `H` to Erdős #64 whose cycle lengths are all divisible by 4,
+no distinct vertices `u ≠ v` at BFS depth `i` from root `r` can admit a `StepDetourChain` with
+step `s = 4`, base length `ℓ₀`, and `m` independent `+4`-detours in layers `≥ i` with
+`ℓ₀ + 2 * i ≤ 4 * m`. -/
+theorem erdos64_open_frontier_no_tail_layer_plus4_detours {W : Type} [Fintype W] [DecidableEq W]
+    (H : SimpleGraph W) (hconn : H.Connected)
+    (hno : ¬ HasPowerOfTwoCycle H) (r u v : W) {S : Set W} {i m ℓ₀ : ℕ}
+    (hm : ℓ₀ + 2 * i ≤ 4 * m)
+    (hu : bfsLayerDist H hconn r u = i) (hv : bfsLayerDist H hconn r v = i) (huv : u ≠ v)
+    (hdiv4 : ∀ L : ℕ, HasCycleOfLength H L → 4 ∣ L) :
+    IsEmpty (StepDetourChain H (fun x => i ≤ bfsLayerDist H hconn r x) S u v m 4 ℓ₀) :=
+  ⟨fun C => hno (erdos64_of_tail_layer_plus4_detours H hconn r u v hm hu hv huv hdiv4 C)⟩
+
+/-- **Unified Mod-2 / Mod-4 Tail-Layer Dichotomy Exclusion for `Erdos64OpenFrontier`
+(`erdos64_open_frontier_tail_layer_dichotomy`, Zero `sorry`s, Zero Custom Axioms):**
+No connected counterexample `H` to Erdős #64 can satisfy either branch of the tail-layer
+`+2`/`+4`-detour dichotomy at any root `r`, BFS depth `i`, and distinct vertices `u ≠ v` at depth `i`. -/
+theorem erdos64_open_frontier_tail_layer_dichotomy {W : Type} [Fintype W] [DecidableEq W]
+    (H : SimpleGraph W) (hconn : H.Connected)
+    (hno : ¬ HasPowerOfTwoCycle H) (r u v : W) {i : ℕ}
+    (hu : bfsLayerDist H hconn r u = i) (hv : bfsLayerDist H hconn r v = i) (huv : u ≠ v) :
+    ¬ ((∃ (S : Set W) (a m : ℕ), 1 ≤ a ∧ a + i ≤ m ∧
+          Nonempty (DetourChain H (fun x => i ≤ bfsLayerDist H hconn r x) S u v m (2 * a))) ∨
+       ((∀ L : ℕ, HasCycleOfLength H L → 4 ∣ L) ∧
+          ∃ (S : Set W) (m ℓ₀ : ℕ), ℓ₀ + 2 * i ≤ 4 * m ∧
+            Nonempty (StepDetourChain H (fun x => i ≤ bfsLayerDist H hconn r x) S u v m 4 ℓ₀))) :=
+  fun hdich => hno (erdos64_of_tail_layer_dichotomy H hconn r u v hu hv huv hdich)
+
+/-- **Longest Simple-Path Chord & Length Bounds for `Erdos64OpenFrontier`
+(`erdos64_open_frontier_longest_path_bounds`, Zero `sorry`s, Zero Custom Axioms):**
+In any finite counterexample `H` to Erdős #64 with `MinDegreeAtLeast H 3`, every longest simple
+path `p = u :: t`:
+1. has at least `6` vertices (edge-length `≥ 5`),
+2. has at least `9` vertices (edge-length `≥ 8`) whenever `H` is triangle-free (`girth ≥ 5`), and
+3. forbids every endpoint chord at head index `j` with `IsPowerOfTwo (j + 1)` and tail index `j`
+   with `IsPowerOfTwo ((u :: t).length - j)`. -/
+theorem erdos64_open_frontier_longest_path_bounds {W : Type} [Fintype W] [DecidableEq W]
+    (H : SimpleGraph W) [DecidableRel H.Adj]
+    (hdeg : MinDegreeAtLeast H 3) (hno : ¬ HasPowerOfTwoCycle H)
+    {u : W} {t : List W} (hp : IsSimplePath H (u :: t))
+    (hmax : ∀ q : List W, IsSimplePath H q → q.length ≤ (u :: t).length) :
+    6 ≤ (u :: t).length ∧
+    (¬ HasCycleOfLength H 3 → 9 ≤ (u :: t).length) ∧
+    (∀ (j : ℕ) (hj : j < (u :: t).length),
+      H.Adj u ((u :: t)[j]'hj) → ¬ IsPowerOfTwo (j + 1)) ∧
+    (∀ (j : ℕ) (hj : j < (u :: t).length),
+      H.Adj ((u :: t).getLast (List.cons_ne_nil u t)) ((u :: t)[j]'hj) →
+      ¬ IsPowerOfTwo ((u :: t).length - j)) := by
+  have hc4 : ¬ HasCycleOfLength H 4 := fun h => hno ⟨4, ⟨2, rfl, le_rfl⟩, h⟩
+  have hc8 : ¬ HasCycleOfLength H 8 := fun h => hno ⟨8, ⟨3, rfl, by decide⟩, h⟩
+  have hforb := longest_simplePath_endpoint_forbidden_indices H hno hp
+  exact ⟨longest_simplePath_length_ge_six_of_c4_free H hdeg hc4 hp hmax,
+         fun hc3 => longest_simplePath_length_ge_nine_of_girth5 H hdeg hc3 hc4 hc8 hp hmax,
+         hforb.1, hforb.2⟩
+
 end Erdos64
