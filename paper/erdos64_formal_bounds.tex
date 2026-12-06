@@ -1,0 +1,535 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,longtable,array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\newcommand{\lean}[1]{\texttt{\detokenize{#1}}}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{Formally Verified Reductions and Unconditional Bounds\\for the Erd\H{o}s--Gy\'arf\'as Power-of-Two Cycle Conjecture}
+\author{}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The Erd\H{o}s--Gy\'arf\'as conjecture (Erd\H{o}s Problem \#64) asserts that every finite graph of
+minimum degree at least $3$ contains a cycle of length $2^k$ for some $k\ge 2$. We describe a
+Lean~4/Mathlib library of 22,283 lines, containing 261 public theorems,
+with no \texttt{sorry}, no custom axioms and no \texttt{native\_decide}. The library
+(i) proves that the conjecture is equivalent to a restricted statement about connected,
+bridgeless, $C_4$-free, edge-minimal graphs on at least $13$ vertices with a rigid cut-vertex
+structure; (ii) verifies the conjecture for all graphs on at most $12$ vertices, all bipartite graphs
+on at most $15$ vertices, and all bipartite cubic graphs on at most $23$ vertices; and (iii) proves
+spectral non-existence bounds for cubic counterexamples of large girth. The last item uses a
+\emph{second-octave non-backtracking walk sieve} together with integer Luk\'acs-type
+sum-of-squares certificates checked by the Lean kernel. For example, a cubic counterexample of girth
+at least $7$ has at least $32$ vertices, and one of girth at least $15$ has at least $2149$ vertices.
+The conjecture itself remains open.
+\end{abstract}
+
+\section{Introduction}
+Let $G$ be a finite simple graph with $\delta(G)\ge 3$. Erd\H{o}s and Gy\'arf\'as conjectured
+that $G$ has a cycle whose length is a power of two. The problem is open in general. Known partial
+results include the cubic claw-free case and planar classes, and computer searches have found no
+counterexample on small orders.
+
+We report on a formalisation whose aims are reliability and reusability: every statement below
+is a Lean theorem whose proof is checked by the kernel against Mathlib, and whose axioms are exactly
+\lean{propext}, \lean{Classical.choice} and \lean{Quot.sound}. Section~\ref{sec:reduction} gives
+the reduction, Section~\ref{sec:closures} the unconditional closures, Section~\ref{sec:spectral}
+the spectral sieves, Section~\ref{sec:structure} the structural corollaries, and
+Section~\ref{sec:verification} the verification details. Appendix~\ref{app:catalog} lists every
+public declaration with its file and line number.
+
+\paragraph{Definitions.} \lean{HasCycleOfLength G n} means that $G$ has a cycle (a closed walk
+with \lean{IsCycle}) of length $n$; \lean{IsPowerOfTwo n} means $n=2^k$ with $k\ge 2$;
+\lean{Erdos64Conjecture} states that every finite nonempty graph with \lean{MinDegreeAtLeast G 3}
+satisfies \lean{HasPowerOfTwoCycle G}.
+
+\section{The master reduction}\label{sec:reduction}
+\begin{definition}[\lean{Erdos64OpenFrontier}]
+For every finite type $W$ and graph $H$ on $W$ such that $H$ is nonempty, $|W|\ge 13$, $H$ is
+connected and bridgeless, every cut vertex $c$ has degree $4$, splits $W\setminus\{c\}$ into two
+parts of equal size with two neighbours in each, and has only degree-$3$ neighbours,
+$\delta(H)\ge 3$, $H$ has no $C_4$, $\min(\deg u,\deg v)=3$ on every edge, and
+$\sum_v \deg v(\deg v-1)\le |W|(|W|-1)$, the graph $H$ has a cycle of length $2^k$ with $k\ge 3$.
+\end{definition}
+
+\begin{theorem}[\lean{erdos64_iff_open_frontier}]
+$\mathrm{Erdos64Conjecture}\iff\mathrm{Erdos64OpenFrontier}$.
+\end{theorem}
+\begin{proof}[Proof outline]
+The direction $(\Leftarrow)$ is \lean{erdos64_master_reduction}. Take a counterexample $G$ of
+minimum order and an edge-minimal spanning subgraph $H$ (\lean{exists_edge_minimal_counterexample}).
+Minimality gives connectivity. Bridges are excluded by doubling: two copies of one side, joined by
+the bridge edge, give a smaller counterexample with no new cycles (\lean{bridgeDoubleGraph},
+\lean{no_bridge_of_vertex_minimal}). Asymmetric cut vertices are excluded by gluing copies of a leaf
+block at the cut vertex (\lean{bouquetGraph}, \lean{symmetric_cut_vertex_exact_structure}). $C_4$ is a
+power-of-two cycle; $|V|\ge 13$ follows from \lean{erdos64_of_card_le_twelve}; the edge condition
+comes from \lean{edge_minimal_min_deg_eq_three}; and the cherry bound is \lean{c4_free_cherry_bound}.
+\end{proof}
+
+\begin{remark}
+By the theorem, proving $\mathrm{Erdos64OpenFrontier}$ is exactly as hard as the full conjecture.
+Nothing in this paper settles it.
+\end{remark}
+
+\section{Unconditional closures}\label{sec:closures}
+\begin{theorem}
+The conjecture holds for each of the following classes.
+\begin{enumerate}
+\item All graphs with $\delta\ge 3$ and $|V|\le 12$ (\lean{erdos64_of_card_le_twelve}), proved by
+exhaustive structural case analysis built on $C_4$-forcing (\lean{erdos64_of_card_le_nine}) and the
+Petersen-type girth-$5$ analysis on $10$ vertices (\lean{has_c8_of_girth5_card_eq_ten}).
+\item Graphs with $\delta\ge d$ and $|V|\le d(d-1)$, which contain $C_4$ (\lean{has_c4_of_high_minDegree}).
+\item Bipartite graphs with $\delta\ge 3$ and $|V|\le 15$ (\lean{bipartite_erdos64_of_card_le_fifteen}).
+\item Bipartite cubic graphs with $|V|\le 23$ (\lean{bipartite_cubic_le23_has_pow2}).
+\item Graphs whose cycle lengths include every even integer in $[a,2a]$ for some $a\ge 2$
+(\lean{hasPowerOfTwoCycle_of_even_cycle_interval}), by the dyadic pigeonhole
+\lean{exists_pow2_in_dyadic_interval}.
+\item The high-girth cubic classes of Table~\ref{tab:spectral}.
+\end{enumerate}
+\end{theorem}
+
+\section{Spectral sieves}\label{sec:spectral}
+Let $G$ be $3$-regular with adjacency matrix $A$. The non-backtracking polynomials satisfy
+$f_0=2$, $f_1=x$, $f_2=x^2-4$, $f_{k+1}=xf_k-2f_{k-1}$ (\lean{hashimotoPoly}), and
+$\operatorname{tr} f_k(A)$ counts tailless closed non-backtracking walks of length $k$, up to an
+explicit correction for even $k$ (\lean{taillessCard_eq_hashimotoMat_trace}). A tailless closed
+non-backtracking walk of length $k<2g$ forces a $k$-cycle
+(\lean{hasCycleOfLength_of_taillessCard_pos}).
+
+\subsection{First octave}
+\begin{lemma}[\lean{hashimoto_complete_square_eq}]
+For $r\ge 1$:\quad
+$f_{2^r}+6f_{2^{r-1}}+2^{2^{r-1}+1}+9=(f_{2^{r-1}}+3)^2.$
+\end{lemma}
+Taking traces, using $f_k(3)=2^k+1$, and noting that the walk counts below the girth vanish gives:
+\begin{theorem}[\lean{cubic_girth_hashimoto_pow2_cycle}]
+If $G$ is cubic, $r\ge 3$, $G$ has girth at least $2^{r-1}+1$, and
+$(2^{2^{r-1}+1}+2)\,|V|<(2^{2^{r-1}}+4)^2$, then $G$ has a $2^r$-cycle. The bipartite analogue
+(\lean{bipartite_cubic_girth_hashimoto_pow2_cycle}) has an extra factor $2$ on the right-hand side.
+\end{theorem}
+
+\subsection{Second octave}
+Write $T_k$ for the number of tailless closed non-backtracking walks of length $k$.
+\begin{proposition}[walk sieve]
+Let $r\ge2$ and let $G$ be cubic of girth at least $2r-1$ with no $C_{2r}$ and no $C_{4r}$. Then
+$T_{4r}\le 4r\cdot 2^r\cdot T_{2r-1}$. If $G$ is bipartite cubic of girth at least $14$ with no
+$C_{16}$ and no $C_{32}$, then $T_{32}\le 36672\,T_{14}$.
+\end{proposition}
+\begin{proof}[Proof idea]
+A tailless closed walk $w$ of length $4r$ is not a cycle, so it repeats a vertex. Girth bounds
+show that one of the two arcs has length exactly $2r-1$. A periodicity argument gives a shift $s$
+where this closed sub-walk $w_0$ is followed by a vertex different from $w_0(1)$. That vertex is
+then the unique third neighbour of $w_0(0)$. With no $C_{2r}$, non-backtracking walks of length $r$
+between two given vertices are unique (\lean{nbWalk_unique_of_girth}), so at most $2^r$ choices
+remain for the last $2r$ steps (\lean{card_nbWalk_avoiding_le}). In the bipartite case one splits into
+a ``barbell'' case, where each walk is counted at two shifts, and a case in which a suffix of length
+$X\in\{1,\dots,7,9\}$ overlaps $w_0$. Here $X=8$ would give $C_{16}$ and $X\ge10$ a cycle shorter than
+$14$. Summing gives $4096+32\cdot1018=36672$.
+\end{proof}
+
+\begin{proposition}[Luk\'acs certificates]
+For integer polynomials $A_i,B_i$ in the basis $(f_k)$, set $E=2A_i^2+(5f_0-2f_2)B_i^2$. Since
+$5f_0(A)-2f_2(A)=2(9I-A^2)$, the bound $\operatorname{tr}((9I-A^2)R^2)\ge 0$ follows from
+$\sum_{a,b\in N(u)}(y_a-y_b)^2\ge0$, which gives $\operatorname{tr}E(A)\ge 2A_i(3)^2$
+(plus $2A_i(-3)^2$ when $G$ is bipartite). The Boolean checker \lean{checkLukacsCert} confirms that
+$[f_L]E>0$, that $[f_\ell]E\le-\gamma[f_L]E$, that all other relevant coefficients are
+non-positive, and that the order-dependent correction is beaten for $|V|\le n_{\max}$. Together these
+imply $\gamma T_\ell<T_L$.
+\end{proposition}
+
+\begin{table}[h]\centering
+\caption{Second-octave instances. All certificates are checked by \texttt{decide +kernel}.}\label{tab:spectral}
+\begin{tabular}{rrrrlrl}\toprule
+$g$&$L$&$\ell$&$\gamma$&class&$n_{\max}$&Lean theorem\\\midrule
+7&16&7&288&cubic, no $C_8$&31&\lean{general_girth7_le31_has_pow2}\\
+15&32&15&8192&cubic, no $C_{16}$&2148&\lean{girth15_le2148_has_pow2}\\
+14&32&14&36672&bipartite cubic, no $C_{16}$&772&\lean{bipartite_girth14_le772_has_pow2}\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{theorem}[\lean{erdos64_open_frontier_hashimoto_high_girth}, \lean{erdos64_open_frontier_second_octave_hashimoto}]
+Let $H$ be a finite nonempty cubic graph with no power-of-two cycle. Then:
+girth $\ge7\Rightarrow|V|\ge32$; girth $\ge9\Rightarrow|V|\ge132$; $H$ bipartite $\Rightarrow|V|\ge24$;
+bipartite with girth $\ge10\Rightarrow|V|\ge264$; bipartite with girth $\ge14\Rightarrow|V|\ge773$;
+girth $\ge15\Rightarrow|V|\ge2149$.
+\end{theorem}
+\begin{remark}
+These bounds concern cubic graphs. The open frontier also allows vertices of degree $4$ or more,
+so these results restrict, but do not resolve, the frontier.
+\end{remark}
+
+\section{Structural constraints}\label{sec:structure}
+\lean{Main.lean} derives corollaries that apply to any graph meeting the frontier hypotheses with no
+power-of-two cycle. Among them:
+\begin{itemize}
+\item cycle-space dimension at least $7$ and 2-edge-connectivity (\lean{erdos64_open_frontier_cyclomatic_bound}, \lean{erdos64_open_frontier_edge_boundary_ge_two});
+\item exclusions under single and simultaneous degree-$3$ triangle contraction, including a maximal triangle-core theorem (\lean{erdos64_open_frontier_maximal_triangle_core});
+\item Tait 2-factor and Kempe-swap obstructions (\lean{erdos64_open_frontier_tait_two_factors});
+\item bipartite girth $\ge6$, both parts of size at least $8$, and $|V|\ge16$ (\lean{erdos64_open_frontier_bipartite_case});
+\item BFS-tree chord geometry: fundamental cycles, symmetric differences of two chords, three chords sharing a tree edge, ancestor-spine ordering, and root-branch cuts;
+\item $C_5$-overlap rigidity: two overlapping $5$-cycles span a unique $\Theta(2,3,3)$, and no third $5$-cycle meets them (\lean{erdos64_open_frontier_c5_overlap_le_two}).
+\end{itemize}
+
+\section{Verification}\label{sec:verification}
+The development builds with Lean \texttt{v4.36.0} and Mathlib \texttt{v4.36.0} (2586 build jobs).
+A search for \texttt{sorry}, \texttt{axiom} and \texttt{native\_decide} finds only occurrences inside
+docstrings. For every headline theorem, \verb|#print axioms| reports exactly
+\lean{propext}, \lean{Classical.choice} and \lean{Quot.sound}. The polynomial certificates are
+evaluated directly in the kernel with \texttt{decide +kernel} via exact integer Hashimoto-basis
+polynomial arithmetic, so the trusted base is just the Lean kernel.
+
+\appendix
+\section{Catalogue of public declarations}\label{app:catalog}
+The table below is generated automatically from the sources. Private auxiliary lemmas are omitted.
+\subsection*{\texttt{Defs.lean}}
+\begin{longtable}{rll}\toprule
+Line&Kind&Name\\\midrule\endhead
+23&def&\lean{HasCycleOfLength}\\
+27&def&\lean{IsPowerOfTwo}\\
+31&def&\lean{HasPowerOfTwoCycle}\\
+35&def&\lean{MinDegreeAtLeast}\\
+42&def&\lean{Erdos64Conjecture}\\
+47&theorem&\lean{isPowerOfTwo_four}\\
+51&theorem&\lean{isPowerOfTwo_eight}\\
+55&theorem&\lean{isPowerOfTwo_sixteen}\\
+59&theorem&\lean{hasPowerOfTwoCycle_of_c4}\\
+64&theorem&\lean{hasPowerOfTwoCycle_of_c8}\\
+70&theorem&\lean{hasCycleOfLength_four_of_vertices}\\
+96&theorem&\lean{hasCycleOfLength_four_of_two_common_neighbors}\\
+104&theorem&\lean{hasCycleOfLength_mono}\\
+111&theorem&\lean{hasPowerOfTwoCycle_mono}\\
+\bottomrule\end{longtable}
+\subsection*{\texttt{SmallN.lean}}
+\begin{longtable}{rll}\toprule
+Line&Kind&Name\\\midrule\endhead
+23&theorem&\lean{card_ge_four_of_minDegree_three}\\
+32&theorem&\lean{erdos64_of_card_le_three}\\
+39&theorem&\lean{c4_free_common_neighbors_le_one}\\
+51&theorem&\lean{c4_free_cherry_bound}\\
+134&theorem&\lean{card_ge_seven_of_c4_free_minDegree_three}\\
+155&theorem&\lean{erdos64_of_card_le_six}\\
+165&theorem&\lean{has_c4_of_card_eq_seven}\\
+205&theorem&\lean{erdos64_of_card_le_seven}\\
+213&theorem&\lean{regular3_of_c4_free_card_eight}\\
+297&theorem&\lean{exists_triangle_of_regular3_c4_free_card_eight}\\
+363&theorem&\lean{has_c4_of_card_eq_eight}\\
+491&theorem&\lean{erdos64_of_card_le_eight}\\
+500&theorem&\lean{has_c4_of_subset_card_four_minDegree_two}\\
+634&theorem&\lean{has_c4_of_card_eq_nine}\\
+753&theorem&\lean{erdos64_of_card_le_nine}\\
+\bottomrule\end{longtable}
+\subsection*{\texttt{Lemmas.lean}}
+\begin{longtable}{rll}\toprule
+Line&Kind&Name\\\midrule\endhead
+41&theorem&\lean{hasCycleOfLength_of_induce}\\
+51&theorem&\lean{hasPowerOfTwoCycle_of_induce}\\
+60&theorem&\lean{component_induce_degree_eq}\\
+83&theorem&\lean{component_induce_connected}\\
+98&theorem&\lean{erdos64_of_connected}\\
+121&theorem&\lean{minDegree_three_delete_edge_of_deg_ge_four}\\
+177&theorem&\lean{exists_edge_minimal_counterexample}\\
+230&theorem&\lean{has_c4_of_high_minDegree}\\
+251&theorem&\lean{erdos64_of_high_minDegree}\\
+267&theorem&\lean{longest_path_start_neighbors_on_path}\\
+280&theorem&\lean{longest_path_end_neighbors_on_path}\\
+294&theorem&\lean{exists_longest_path}\\
+321&theorem&\lean{hasCycleOfLength_eight_of_vertices}\\
+356&theorem&\lean{hasPowerOfTwoCycle_of_two_paths_len4}\\
+368&theorem&\lean{has_c4_of_c6_with_antipodal_chord}\\
+379&theorem&\lean{has_c4_and_c8_of_c10_with_chord3}\\
+409&theorem&\lean{edge_minimal_min_deg_eq_three}\\
+422&theorem&\lean{moore_bound_girth5}\\
+500&theorem&\lean{has_c8_of_girth5_card_eq_ten}\\
+704&theorem&\lean{erdos64_triangleFree_of_card_le_ten}\\
+719&theorem&\lean{cut_vertex_side_degree_le_two}\\
+804&theorem&\lean{cut_vertex_degree_le_four_of_vertex_minimal}\\
+844&abbrev&\lean{BouquetVert}\\
+848&def&\lean{bouquetProj}\\
+854&def&\lean{bouquetAdj}\\
+874&def&\lean{bouquetGraph}\\
+896&def&\lean{bouquetHom}\\
+908&theorem&\lean{bouquetGraph_degree_none}\\
+950&theorem&\lean{bouquetGraph_degree_some}\\
+986&theorem&\lean{bouquet_walk_same_copy}\\
+1022&theorem&\lean{hasCycleOfLength_of_bouquetGraph}\\
+1141&theorem&\lean{bouquetGraph_no_pow2_cycle}\\
+1151&theorem&\lean{one_port_block_has_pow2_cycle_of_erdos64}\\
+1174&theorem&\lean{cut_vertex_smaller_side_degree_le_one}\\
+1272&def&\lean{bridgeDoubleAdj}\\
+1283&def&\lean{bridgeDoubleGraph}\\
+1300&theorem&\lean{bridgeDoubleGraph_degree_port}\\
+1326&theorem&\lean{bridgeDoubleGraph_degree_nonport}\\
+1347&theorem&\lean{hasCycleOfLength_of_bridgeDoubleGraph}\\
+1508&theorem&\lean{bridgeDoubleGraph_no_pow2_cycle}\\
+1519&theorem&\lean{no_asymmetric_cut_vertex_of_vertex_minimal}\\
+1627&theorem&\lean{no_bridge_of_vertex_minimal}\\
+1696&theorem&\lean{symmetric_cut_vertex_exact_structure}\\
+1866&theorem&\lean{no_cut_vertex_of_even_card_vertex_minimal}\\
+1902&theorem&\lean{no_cut_vertex_of_cubic_vertex_minimal}\\
+3127&theorem&\lean{erdos64_of_card_le_ten}\\
+3166&theorem&\lean{not_triangleFree_c4Free_card_eq_eleven}\\
+3575&theorem&\lean{erdos64_of_card_le_eleven}\\
+4055&abbrev&\lean{ContractTriV}\\
+4060&def&\lean{contractTriangle}\\
+4087&theorem&\lean{card_contractTriV}\\
+4123&theorem&\lean{contractTriangle_degree_none}\\
+4216&theorem&\lean{contractTriangle_degree_some}\\
+4289&theorem&\lean{contractTriangle_minDegree_three}\\
+4336&theorem&\lean{hasCycleOfLength_of_contractTriangle_avoiding_none}\\
+4470&theorem&\lean{hasCycleOfLength_of_contractTriangle_through_none}\\
+4614&theorem&\lean{hasCycleOfLength_lift_of_contractTriangle}\\
+4635&theorem&\lean{contractTriangle_no_pred_pow2_through_none}\\
+7660&theorem&\lean{erdos64_of_card_le_twelve}\\
+\bottomrule\end{longtable}
+\subsection*{\texttt{Posa.lean}}
+\begin{longtable}{rll}\toprule
+Line&Kind&Name\\\midrule\endhead
+33&def&\lean{IsSimplePath}\\
+37&theorem&\lean{isChain_reverse_of_symm}\\
+63&theorem&\lean{posa_rotation}\\
+93&theorem&\lean{longest_simplePath_neighbors_on_path}\\
+109&theorem&\lean{posa_rotation_max_neighbors_on_path}\\
+128&theorem&\lean{c4_free_path_no_index_three}\\
+150&theorem&\lean{c4_free_path_no_gap_two}\\
+174&theorem&\lean{c8_free_path_no_index_seven}\\
+205&theorem&\lean{c8_free_path_no_gap_six}\\
+241&theorem&\lean{walk_of_isChain}\\
+260&theorem&\lean{hasCycleOfLength_of_simplePath_chord}\\
+302&theorem&\lean{pow2_free_path_no_prefix_chord}\\
+355&theorem&\lean{pow2_free_path_no_gap}\\
+385&theorem&\lean{longest_simplePath_length_ge_minDegree}\\
+415&def&\lean{PosaStep}\\
+420&def&\lean{PosaEquiv}\\
+426&theorem&\lean{posaEquiv_preserves}\\
+439&def&\lean{PosaReachableEndpoints}\\
+450&theorem&\lean{posa_endpoint_set_closure}\\
+470&theorem&\lean{exists_longest_simplePath}\\
+490&theorem&\lean{posa_neighbor_yields_adjacent_endpoint}\\
+\bottomrule\end{longtable}
+\subsection*{\texttt{Classes.lean}}
+\begin{longtable}{rll}\toprule
+Line&Kind&Name\\\midrule\endhead
+37&theorem&\lean{exists_pow2_in_dyadic_interval}\\
+67&theorem&\lean{four_dvd_two_pow}\\
+73&theorem&\lean{even_two_pow}\\
+80&theorem&\lean{hasPowerOfTwoCycle_of_even_cycle_interval}\\
+90&theorem&\lean{hasPowerOfTwoCycle_of_mult4_cycle_interval}\\
+100&theorem&\lean{hasPowerOfTwoCycle_of_even_pancyclic}\\
+109&theorem&\lean{hasPowerOfTwoCycle_of_clique_four}\\
+119&theorem&\lean{hasPowerOfTwoCycle_of_K22}\\
+129&theorem&\lean{hasPowerOfTwoCycle_of_hamiltonian_pow2}\\
+165&theorem&\lean{hasCycleOfLength_of_two_internally_disjoint_paths}\\
+271&theorem&\lean{theta_graph_three_cycles}\\
+293&theorem&\lean{theta_graph_has_even_cycle}\\
+322&theorem&\lean{theta_graph_pow2_obstruction}\\
+350&theorem&\lean{cycle_with_chord_three_cycles}\\
+376&theorem&\lean{cycle_plus_ear_two_cycles}\\
+409&theorem&\lean{hasPowerOfTwoCycle_of_two_step_ears}\\
+425&theorem&\lean{longest_cycle_ear_maximality}\\
+453&theorem&\lean{hasCycleOfLength_le_card}\\
+473&theorem&\lean{exists_cycle_ge_minDegree_plus_one}\\
+569&theorem&\lean{exists_longest_cycle_of_minDegree}\\
+599&theorem&\lean{two_mul_card_edges_ge_of_minDegree}\\
+611&def&\lean{cyclomaticNumber}\\
+618&theorem&\lean{cyclomaticNumber_ge_of_minDegree_three}\\
+627&def&\lean{IsEvenSubgraph}\\
+632&def&\lean{symmDiffGraph}\\
+651&theorem&\lean{symmDiffGraph_degree_add}\\
+681&theorem&\lean{isEvenSubgraph_symmDiff}\\
+699&theorem&\lean{symmDiffGraph_edgeFinset_card}\\
+723&theorem&\lean{nonempty_even_subgraph_has_cycle}\\
+773&theorem&\lean{exists_crossing_edge_of_connected}\\
+797&theorem&\lean{bridgeless_edge_boundary_ge_two}\\
+827&def&\lean{extVertexBoundary}\\
+837&theorem&\lean{vertex_boundary_ge_two_of_cut_bisection}\\
+887&theorem&\lean{hasPowerOfTwoCycle_of_adjustable_connector}\\
+908&theorem&\lean{c4_free_two_step_switch_base_ge_two}\\
+932&theorem&\lean{isSimplePath_glue}\\
+962&theorem&\lean{merge_two_arcs_via_bridge_pair}\\
+1029&theorem&\lean{merge_two_disjoint_cycles_four_lengths}\\
+1075&theorem&\lean{merge_two_disjoint_cycles_via_matching_edges}\\
+1115&theorem&\lean{merge_two_pentagons_has_pow2_cycle}\\
+1153&theorem&\lean{merge_triangle_heptagon_has_pow2_cycle}\\
+1190&theorem&\lean{merge_two_triangles_has_c4}\\
+1218&theorem&\lean{isSimplePath_reverse_endpoints}\\
+1241&theorem&\lean{merge_two_disjoint_cycles_three_matching_edges}\\
+1354&theorem&\lean{merge_three_edges_forced_pairs_has_pow2_cycle}\\
+1404&theorem&\lean{cycle_symmDiff_single_path_length}\\
+1440&theorem&\lean{exists_shortest_cycle_of_minDegree}\\
+1470&theorem&\lean{girth_cycle_is_chordless}\\
+1487&theorem&\lean{girth_cycle_ear_minimality}\\
+1514&theorem&\lean{girth_ge_five_no_common_external_neighbor}\\
+1582&def&\lean{triFinset}\\
+1586&structure&\lean{DisjointDeg3Triangles}\\
+1599&abbrev&\lean{MultiContractV}\\
+1605&def&\lean{fiber}\\
+1612&def&\lean{contractMultiTriangles}\\
+1620&theorem&\lean{fiber_disjoint}\\
+1649&theorem&\lean{exists_unique_fiber}\\
+1679&theorem&\lean{card_multiContractV}\\
+1767&theorem&\lean{multiContract_unique_crossing_edge}\\
+1813&theorem&\lean{contractMultiTriangles_degree_inl}\\
+1861&theorem&\lean{contractMultiTriangles_degree_inr}\\
+1904&theorem&\lean{contractMultiTriangles_minDegree_three}\\
+2018&theorem&\lean{hasCycleOfLength_interval_of_contractMultiTriangles}\\
+2360&theorem&\lean{hasPowerOfTwoCycle_of_multiContract_dyadic}\\
+2376&def&\lean{IsTotalTriangleCover}\\
+2384&theorem&\lean{hasCycleOfLength_two_to_three_of_total_cover}\\
+2414&theorem&\lean{total_cover_core_girth_ge_five_and_dyadic_band}\\
+2439&theorem&\lean{hasPowerOfTwoCycle_of_double_total_triangle_cover}\\
+2485&def&\lean{IsMaximalDisjointDeg3Triangles}\\
+2493&theorem&\lean{three_mul_le_card_of_disjointDeg3Triangles}\\
+2505&def&\lean{extendDisjointDeg3Triangles}\\
+2560&theorem&\lean{exists_maximal_disjoint_deg3_triangles}\\
+2598&theorem&\lean{maximal_core_uncontracted_triangle_deg_split}\\
+2638&theorem&\lean{multiContract_hits_le_length}\\
+2662&theorem&\lean{multiContract_no_pow2_band}\\
+2706&theorem&\lean{multiContract_triangle_hits}\\
+2724&theorem&\lean{multiContract_c4_hits_one}\\
+2743&theorem&\lean{multiContract_inl_cycle_girth_and_band}\\
+2765&theorem&\lean{hasPowerOfTwoCycle_of_two_multiContract_cycles_bridge}\\
+2804&structure&\lean{TaitColoring}\\
+2812&def&\lean{IsThreeEdgeColorableCubic}\\
+2817&theorem&\lean{taitColoring_minDegree_three}\\
+2840&def&\lean{taitTwoFactor}\\
+2853&theorem&\lean{taitTwoFactor_le}\\
+2861&theorem&\lean{taitTwoFactor_degree_eq_two}\\
+2873&def&\lean{taitStep}\\
+2878&theorem&\lean{taitStep_injective}\\
+2888&theorem&\lean{taitStep_ne_self}\\
+2900&theorem&\lean{taitStep_iter_ne_first}\\
+2925&theorem&\lean{exists_taitStep_period}\\
+2959&theorem&\lean{taitOrbitPeriod_pos}\\
+2965&theorem&\lean{taitOrbitPeriod_iter}\\
+2971&theorem&\lean{taitOrbitPeriod_min}\\
+2979&theorem&\lean{two_le_taitOrbitPeriod}\\
+2994&theorem&\lean{even_two_factors_of_tait_coloring}\\
+3121&def&\lean{inTaitAltCycle}\\
+3125&theorem&\lean{inTaitAltCycle_m_left}\\
+3141&theorem&\lean{inTaitAltCycle_m_right}\\
+3243&theorem&\lean{hasPowerOfTwoCycle_of_tait_orbit_pow2}\\
+3256&theorem&\lean{hasPowerOfTwoCycle_of_tait_c4_or_c8_component}\\
+3267&theorem&\lean{hasPowerOfTwoCycle_of_tait_hamiltonian_pow2}\\
+3281&theorem&\lean{tait_twoFactor_no_pow2_orbit_obstruction}\\
+3293&def&\lean{IsBipartite}\\
+3297&theorem&\lean{even_cycle_of_isBipartite}\\
+3382&theorem&\lean{merge_three_edges_bipartite_forced_pairs_has_pow2_cycle}\\
+3476&theorem&\lean{bipartite_noPow2_girth_ge_six}\\
+3514&theorem&\lean{bipartite_sum_degrees_parts}\\
+3605&theorem&\lean{bipartite_c4Free_part_card_ge_of_adj}\\
+3685&theorem&\lean{bipartite_moore_bound_ge_fourteen}\\
+3722&theorem&\lean{bipartite_erdos64_of_card_le_fifteen}\\
+4041&theorem&\lean{bipartite_noPow2_both_parts_ge_eight}\\
+4108&theorem&\lean{bipartite_c6_two_antipodal_ext_edges_has_c8}\\
+4174&theorem&\lean{bipartite_cubic_balanced_and_cut_mod_three}\\
+4240&structure&\lean{RootedSpanningTree}\\
+4251&def&\lean{IsBFSTree}\\
+4255&theorem&\lean{RootedSpanningTree.depth_eq_zero_iff}\\
+4270&theorem&\lean{graphDist_self}\\
+4275&theorem&\lean{graphDist_le}\\
+4280&theorem&\lean{exists_walk_length_eq_graphDist}\\
+4291&theorem&\lean{exists_bfs_spanning_tree}\\
+4337&def&\lean{pathToRoot}\\
+4341&theorem&\lean{parent_iter_depth}\\
+4355&theorem&\lean{parent_iter_root}\\
+4360&theorem&\lean{parent_iter_adj}\\
+4372&def&\lean{upPrefix}\\
+4385&theorem&\lean{fundamental_cycle_of_tree_chord}\\
+4563&theorem&\lean{bfs_fundamental_cycle_bounds}\\
+4589&theorem&\lean{cubic_bfs_level_and_order_bound}\\
+4686&def&\lean{treeGraph}\\
+4694&theorem&\lean{treeGraph_le}\\
+4701&theorem&\lean{treeGraph_adj_eq_parent_of_depth_le}\\
+4711&theorem&\lean{treeGraph_acyclic}\\
+4869&theorem&\lean{treeGraph_unique_path}\\
+5049&theorem&\lean{treePath_props}\\
+5281&theorem&\lean{bfs_two_chord_symmDiff_cycle}\\
+5468&theorem&\lean{bfs_no_two_chord_pow2_diff}\\
+5577&theorem&\lean{exists_tree_edge_high_chord_load}\\
+5741&theorem&\lean{exists_three_chords_sharing_tree_edge}\\
+5832&def&\lean{inTreeSubtree}\\
+5836&theorem&\lean{inTreeSubtree_depth_le}\\
+5844&theorem&\lean{ancestor_eq_parent_iter_sub}\\
+5855&theorem&\lean{ancestor_spine_total_order}\\
+5898&theorem&\lean{tree_edge_chord_ancestor_spine}\\
+6005&theorem&\lean{shared_spine_length_ge_of_ancestor_lcas}\\
+6056&def&\lean{commonPrefixLen}\\
+6065&theorem&\lean{commonPrefixLen_ultrametric}\\
+6087&def&\lean{downFromRoot}\\
+6090&theorem&\lean{downFromRoot_length}\\
+6094&theorem&\lean{downFromRoot_getElem}\\
+6102&theorem&\lean{downFromRoot_getElem_depth}\\
+6110&theorem&\lean{downFromRoot_nodup}\\
+6120&theorem&\lean{mem_downFromRoot_iff}\\
+6196&theorem&\lean{inTreeSubtree_trans}\\
+6210&theorem&\lean{root_child_chord_lca_eq_root}\\
+6236&theorem&\lean{root_child_chord_exact_shared_len}\\
+6445&theorem&\lean{exists_large_root_child_subtree}\\
+6516&def&\lean{IsFiveCycle}\\
+6905&def&\lean{IsTheta233}\\
+6916&theorem&\lean{c5_overlap_theta233}\\
+7477&theorem&\lean{c5_no_third_overlapping_theta233}\\
+7570&theorem&\lean{c5_overlap_size_le_two}\\
+7626&def&\lean{hashimotoPoly}\\
+7633&theorem&\lean{hashimotoPoly_add}\\
+7682&theorem&\lean{hashimotoPoly_two_mul}\\
+7696&theorem&\lean{hashimoto_complete_square_eq}\\
+7711&theorem&\lean{hashimoto_complete_square_nonneg}\\
+7719&theorem&\lean{hashimotoPoly_three}\\
+7734&theorem&\lean{hashimotoPoly_neg_three}\\
+9161&theorem&\lean{cubic_girth_hashimoto_pow2_cycle}\\
+9200&theorem&\lean{bipartite_cubic_girth_hashimoto_pow2_cycle}\\
+9237&theorem&\lean{general_girth9_le130_has_pow2}\\
+9250&theorem&\lean{bipartite_girth6_le22_has_pow2}\\
+9265&theorem&\lean{bipartite_cubic_le23_has_pow2}\\
+9283&theorem&\lean{bipartite_girth10_le262_has_pow2}\\
+11572&theorem&\lean{general_girth7_le31_has_pow2}\\
+11596&theorem&\lean{girth15_le2148_has_pow2}\\
+11619&theorem&\lean{girth15_le1677_has_pow2}\\
+11631&theorem&\lean{bipartite_girth14_le772_has_pow2}\\
+\bottomrule\end{longtable}
+\subsection*{\texttt{Main.lean}}
+\begin{longtable}{rll}\toprule
+Line&Kind&Name\\\midrule\endhead
+37&def&\lean{IsBridgeless}\\
+47&def&\lean{StrictCutVertexStructure}\\
+63&def&\lean{Erdos64OpenFrontier}\\
+78&theorem&\lean{erdos64_master_reduction}\\
+147&theorem&\lean{erdos64_implies_open_frontier}\\
+156&theorem&\lean{erdos64_iff_open_frontier}\\
+163&theorem&\lean{erdos64_open_frontier_longest_cycle}\\
+181&theorem&\lean{erdos64_open_frontier_cyclomatic_bound}\\
+194&theorem&\lean{erdos64_open_frontier_edge_boundary_ge_two}\\
+201&theorem&\lean{erdos64_open_frontier_vertex_boundary_ge_two}\\
+218&theorem&\lean{erdos64_open_frontier_girth_and_longest_cycle}\\
+242&theorem&\lean{erdos64_open_frontier_triangle_contraction}\\
+284&theorem&\lean{erdos64_open_frontier_multi_triangle_contraction}\\
+306&theorem&\lean{erdos64_open_frontier_no_double_total_triangle_cover}\\
+334&theorem&\lean{erdos64_open_frontier_maximal_triangle_core}\\
+398&theorem&\lean{erdos64_open_frontier_tait_two_factors}\\
+427&theorem&\lean{erdos64_open_frontier_bipartite_case}\\
+476&theorem&\lean{erdos64_open_frontier_bfs_fundamental_cycles}\\
+520&theorem&\lean{erdos64_open_frontier_three_chord_tree_overlap}\\
+567&theorem&\lean{erdos64_open_frontier_ancestor_spine}\\
+630&theorem&\lean{erdos64_open_frontier_root_branch_cut}\\
+693&theorem&\lean{erdos64_open_frontier_c5_overlap_le_two}\\
+730&theorem&\lean{erdos64_open_frontier_hashimoto_high_girth}\\
+779&theorem&\lean{erdos64_open_frontier_second_octave_hashimoto}\\
+\bottomrule\end{longtable}
+\end{document}
